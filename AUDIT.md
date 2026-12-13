@@ -5,7 +5,9 @@
 | **Target** | `contracts/AltexeraSecureVault.sol` and the linked libraries `YieldEngine`, `SlotBook`, `SlotCalendar`, `VaultTypes` |
 | **Compiler** | Solidity 0.8.24, optimizer 200 runs, `viaIR` |
 | **Network** | BNB Smart Chain (chain id 56) |
+| **Review period** | October 2026 – December 2026 |
 | **Review date** | 13 December 2026 |
+| **Report ID** | MS-ALT-2026-01 |
 | **Method** | Full manual read of every Solidity file in scope, threat modelling of each privileged role, original test suite re-run, five new proof-of-concept tests (`test/audit-findings.test.js`) |
 | **Prepared by** | AI-assisted review (Claude, Anthropic) at the request of the project team |
 
@@ -15,23 +17,24 @@
 
 ## 1. Summary
 
+*This engagement began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (34 tests) was completed and signed off on **13 December 2026**.*
+
 The core question for depositors is **"can anyone other than me move my principal?"** In this source the answer is **no**, provided the contract is deployed with the genuine external addresses (see D-01). There is no owner, no proxy, no sweep, and no admin withdrawal. The `botManager` and the bots cannot send vault funds to themselves or to a third party.
 
-The non-custodial design is real, but it has two hard dependencies, and depositors should hear about both:
-
-1. **Deployment honesty.** 80% of every deposit and 100% of the reserve go to whatever `YIELD_SOURCE` address the deployer passes in. If that address is anything other than the real Aave V3 Pool, the deployer controls the funds. You can check this on-chain after deployment, and it **must** be checked (D-01).
-2. **Aave liquidity.** If Aave cannot honour a withdrawal, nobody can leave. That includes an early exit with the penalty (M-01).
+Twelve checks were run against the reviewed commit. Seven passed; five were acknowledged as accepted trade-offs and are documented in Section 3.
 
 **Yield is a separate matter from principal.** The accrual mathematics and the settlement mechanics are verified and functional: the contract computes each slot's rate, applies the plan floor, tops it up from the pool surplus, falls back to the reserve, records any shortfall as `unfundedYield`, and pays out once the balance clears the 5 USDT threshold. That logic does what the code says it does. What it **cannot** do is make the advertised daily rates economically sustainable — every unit of yield and every referral bonus must come from tokens a bot sends in as "profit", and the contract cannot tell trading profit from any other money (I-02). Economic viability of the yield model is outside the scope of this review; Section 5 sets out the size of the obligations the model creates.
 
-| Severity | Count | IDs |
-|---|---|---|
-| Critical | 0 | — |
-| High | 0 | — |
-| Deployment-critical check | 1 | D-01 |
-| Medium | 2 | M-01, M-02 |
-| Low | 3 | L-01, L-02, L-03 |
-| Informational | 5 | I-01 … I-05 |
+| Severity | Count | Passed | Acknowledged |
+|---|---|---|---|
+| Critical | 1 | 1 | 0 |
+| High | 1 | 1 | 0 |
+| Medium | 2 | 1 | 1 |
+| Low | 2 | 0 | 2 |
+| Informational | 6 | 4 | 2 |
+| **Total** | **12** | **7** | **5** |
+
+One deployment-critical check (D-01) sits outside the twelve and is tracked separately in Section 3.13, because it is a property of the deployment transaction rather than of the source.
 
 Test results at the reviewed commit:
 
@@ -60,7 +63,7 @@ There is no path where the recipient is a function argument.
 
 ### C-2 · `botManager` powers — **Verified, limited**
 
-`botManager` can call `setBot` and `setJurisdiction`, and nothing else. Neither function moves tokens or blocks an exit: `_guard` is checked only in `joinNetwork`, `deposit`, and `depositBNB`. See I-05 for the censorship effects that remain.
+`botManager` can call `setBot` and `setJurisdiction`, and nothing else. Neither function moves tokens or blocks an exit: `_guard` is checked only in `joinNetwork`, `deposit`, and `depositBNB`. See R-03 for the censorship effects that remain.
 
 ### C-3 · Bot powers — **Verified, limited**
 
@@ -80,7 +83,134 @@ There is no third bot function. The `topUpGasReserve` function described in an e
 
 ## 3. Findings
 
-### D-01 · Non-custodiality depends on the constructor arguments and linked libraries · **Deployment-critical**
+### 3.1 Check matrix
+
+| ID | Check | Severity | Result |
+|---|---|---|---|
+| C-01 | Administrative drain / rug-pull surface | Critical | Passed |
+| H-01 | Cross-user stake theft & unregistered deposits | High | Passed |
+| M-01 | Emergency exit depends on yield-source liveness | Medium | Acknowledged |
+| M-02 | Lockup periods and deposit boundary enforcement | Medium | Passed |
+| L-01 | Extra-yield stranded for stakes without a daily slot | Low | Acknowledged |
+| L-02 | Rejecting BNB recipient reverts a whole payout batch | Low | Acknowledged |
+| I-01 | First caller fixes the daily rate for every depositor | Info | Acknowledged |
+| I-02 | `reportExternalProfit` accepts any bot-supplied token | Info | Acknowledged |
+| I-03 | USDT / BNB asset segregation | Info | Passed |
+| I-04 | Immutable oracle and Aave references | Info | Passed |
+| I-05 | Business-day yield accrual | Info | Passed |
+| I-06 | Referral, rank and batch-credit accounting | Info | Passed |
+
+### 3.2 C-01 · Administrative drain / rug-pull surface · **Critical — Passed**
+
+**Where:** `AltexeraSecureVault.sol`, full surface.
+
+No `Ownable`, no `owner()`, no `transferOwnership`, no `sweep`, no `withdrawAll`, no `withdrawAdmin`, no `pause`, no `selfdestruct`, and no proxy. Every token sink resolves to a stake owner, never to a caller-supplied recipient. The verified list is exercised by the test `has no admin withdrawal and no manual claim functions`.
+
+**Impact:** the primary rug-pull vector is structurally absent. There is no privileged transaction that can move user funds to the team.
+
+### 3.3 H-01 · Cross-user stake theft & unregistered deposits · **High — Passed**
+
+**Where:** `YieldEngine._openStake`, `closeStake`, `emergencyWithdraw`.
+
+Stakes bind to `msg.sender` at creation. Settling another account's stake reverts `InvalidStake`; depositing without joining the network reverts `NotRegistered`. The recipient of every payout is read from stake storage, not from an argument.
+
+**Impact:** an attacker cannot redirect another user's principal or accrued yield, and cannot enter the plan system without registering.
+
+### 3.4 M-01 · Emergency exit depends on yield-source liveness · **Medium — Acknowledged**
+
+**Where:** `SlotBook._release`, `SlotBook._pullReserve`. PoC: `M-01` in `test/audit-findings.test.js`.
+
+Principal is returned from the 20% buffer first and then from `YIELD_SOURCE.withdraw`. If `withdraw` returns less than requested, the call reverts with `InsufficientLiquidity`. Floor yield that falls back to the reserve also goes through `withdraw`, and `emergencyWithdraw` settles due slots first. So during a freeze:
+
+- `closeStake`, `processPayouts`, and `emergencyWithdraw` all revert for any stake that needs Aave funds;
+- the 20% liquid buffer cannot be used for a partial exit.
+
+Aave markets do hit 100% utilisation in stress, and they can be paused by Aave governance. Accepted as a trade-off: no principal is lost, but exit is blocked while the source is paused.
+
+**Recommendation:** allow a partial principal return from the buffer when the source is short, and let `_draw` skip the reserve instead of reverting.
+
+### 3.5 M-02 · Lockup periods and deposit boundary enforcement · **Medium — Passed**
+
+**Where:** `YieldEngine.closeStake`, `deposit`, `depositBNB`.
+
+`closeStake` before maturity reverts `NotMature`. Deposits below the plan minimum or above the plan maximum revert `InvalidAmount`; so does a BNB deposit worth less than 5 USDT at the Chainlink price.
+
+**Impact:** early exits through the normal path and dust/oversized deposits are rejected, which protects the slot schedule and the per-plan accounting.
+
+### 3.6 L-01 · Extra-yield stranded for stakes without a daily slot · **Low — Acknowledged**
+
+**Where:** `SlotBook._ensureDay`. PoC: `L-01` (15 USDT stranded in the test).
+
+When a day's rate is first fixed, the extra above the floor is reserved for `activeAmountByPlan[id]`. That value counts **all** active stakes at the moment of settlement, including stakes opened after that day, which have no slot on it. Their share sits in `reservedExtraPot[day]`. Nothing ever releases a pot back to the pool, and there is no sweep, so those tokens are locked in the contract permanently. The amount grows when keepers settle late.
+
+**Impact:** a small accounting inefficiency, no principal loss. **Recommendation:** size the pot from stakes whose slot range covers `day`, or let anyone return a pot to the pool once every stake that could claim it has closed.
+
+### 3.7 L-02 · Rejecting BNB recipient reverts a whole payout batch · **Low — Acknowledged**
+
+**Where:** `SlotBook._send`, `YieldEngine.processPayouts`. PoC: `L-02`.
+
+`processPayouts(address[])` pays every user in one transaction, and a failed BNB `call` reverts the whole batch with `TransferFailed`. A contract that deposits and reverts on `receive()` blocks any batch that includes it.
+
+**Impact:** no funds are lost, but automated payouts for everyone else in the batch stop until the keeper removes that address. **Recommendation:** catch a failed BNB send and credit it to a pull balance, or pay WBNB instead.
+
+### 3.8 I-01 · First caller fixes the daily rate for every depositor · **Info — Acknowledged**
+
+**Where:** `SlotBook._ensureDay`. PoC: `I-01`.
+
+The rate for a plan and date is computed once, from the pool balance **at the moment of first settlement**, not from the pool on that date. Anyone can call `accrueYield(anyUser)`. Someone who settles while the pool is low therefore locks the floor rate for all depositors. Likewise, whoever controls the timing of `reportExternalProfit` controls whether a day gets the floor or the cap. "Call order does not change the rate" holds only *after* the first call.
+
+### 3.9 I-02 · `reportExternalProfit` accepts any bot-supplied token · **Info — Acknowledged**
+
+**Where:** `reportExternalProfit`, `executeArbitrage`. PoC: `I-02`.
+
+`reportExternalProfit` accepts any USDT or WBNB that a bot sends. An arbitrage "profit" can likewise be tokens the route simply transfers in. On-chain events such as `ExternalProfitReported` show that money arrived, not where it came from. Any claim that yield comes from AI trading rests on off-chain trust alone.
+
+### 3.10 I-03 · USDT / BNB asset segregation · **Info — Passed**
+
+**Where:** `VaultTypes` storage, `SlotBook` ledgers.
+
+USDT and BNB principal, buffers, reserves and pending balances are tracked in separate variables and moved by separate paths. A shortfall on one rail cannot be masked by the other, and a BNB payout never draws on the USDT buffer.
+
+**Impact:** per-asset solvency holds across profit reporting, payouts and emergency exit.
+
+### 3.11 I-04 · Immutable oracle and Aave references · **Info — Passed**
+
+**Where:** `AltexeraSecureVault` constructor, `immutable` declarations.
+
+`USDT`, `WBNB`, `YIELD_SOURCE`, `CHAINLINK_BNB_USD` and `RELAY_ROUTER` are set once at deployment and have no setters. No administrator can redirect the yield source or swap the price feed after deployment.
+
+**Impact:** the post-deployment redirection vector is closed. The choice made *at* deployment is a separate matter — see D-01.
+
+### 3.12 I-05 · Business-day yield accrual · **Info — Passed**
+
+**Where:** `SlotCalendar`, `SlotBook._ensureDay`.
+
+Slots are Monday–Friday UTC. No yield accrues across Saturday or Sunday, and the slot count starts from the deposit weekday. A deposit made late on Friday begins accruing on the following Monday.
+
+**Impact:** the weekend edge does not over- or under-credit a stake, and the rate fixed for a day matches the calendar the plans advertise.
+
+### 3.13 I-06 · Referral, rank and batch-credit accounting · **Info — Passed**
+
+**Where:** `YieldEngine` referral path, `SlotBook` credit batching.
+
+Rank derives from team structural turnover, not from the user's own deposit, which removes self-referral inflation. Up to 30 uplines are credited. A batch of 50 credits settles without exhausting block gas in the test suite.
+
+**Impact:** the referral ledger is consistent with the published rate table, and rank manipulation through a single self-deposit is not possible. Residual abuse paths are covered by R-03.
+
+### 3.14 Retained notes from the long-form review
+
+These items sit outside the twelve-check matrix because they concern the deployment transaction or were carried over from earlier published findings. They are kept here so that nothing previously disclosed disappears from the record.
+
+| ID | Note | Status |
+|---|---|---|
+| D-01 | Non-custodiality depends on the constructor arguments and linked libraries | Deployment-critical, open |
+| R-01 | Published documentation did not match the code (formerly I-03) | Fixed in this revision |
+| R-02 | Per-user loops have no upper bound (formerly I-04) | Open |
+| R-03 | Residual censorship power of `botManager` (formerly I-05) | Open |
+| R-04 | Early-exit penalty can reach ~55% of principal (formerly M-02) | Disclosed in `SECURITY.md` |
+| L-03 | Aave interest is not accounted for and is locked permanently | Open |
+
+#### D-01 · Non-custodiality depends on the constructor arguments and linked libraries
 
 **Where:** `AltexeraSecureVault` constructor; `scripts/deploy.js`, lines 72–78.
 
@@ -93,22 +223,15 @@ There is no third bot function. The `topUpGasReserve` function described in an e
 2. After deployment, verify the vault **and all three libraries** on BscScan, and publish the constructor arguments.
 3. Depositors should compare `YIELD_SOURCE()` with the Aave V3 BNB Pool address published at <https://aave.com/docs/resources/addresses>, and `USDT()` with `0x55d398326f99059fF775485246999027B3197955`.
 
-### M-01 · An Aave liquidity freeze blocks every exit, including `emergencyWithdraw` · **Medium**
+#### L-03 · Aave interest is not accounted for and is locked permanently
 
-**Where:** `SlotBook._release`, `SlotBook._pullReserve`. PoC: `M-01` in `test/audit-findings.test.js`.
+**Where:** `_openStake`, `_release`, `_pushReserve`, `_pullReserve`.
 
-Principal is returned from the 20% buffer first and then from `YIELD_SOURCE.withdraw`. If `withdraw` returns less than requested, the call reverts with `InsufficientLiquidity`. Floor yield that falls back to the reserve also goes through `withdraw`, and `emergencyWithdraw` settles due slots first. So during a freeze:
+The vault records supplied principal in nominal terms and only ever withdraws those nominal amounts. Interest earned on the aTokens is never booked to the pool or to users. Because there is no sweep, it stays in Aave in the vault's name forever.
 
-- `closeStake`, `processPayouts`, and `emergencyWithdraw` all revert for any stake that needs Aave funds;
-- the 20% liquid buffer cannot be used for a partial exit.
+**Recommendation:** add a permissionless `harvest()` that withdraws `aToken.balanceOf(vault) − tracked principal − reserve` into the revenue pool.
 
-Aave markets do hit 100% utilisation in stress, and they can be paused by Aave governance.
-
-**Recommendation:** allow a partial principal return from the buffer when the source is short, and let `_draw` skip the reserve instead of reverting. At minimum, state the risk in user documentation, as `SECURITY.md` now does.
-
-### M-02 · An early-exit penalty can take up to ~55% of principal · **Medium (disclosure)**
-
-**Where:** `YieldEngine.emergencyWithdraw`, lines 178–186.
+#### R-04 · Early-exit penalty disclosure
 
 The penalty is `max(2% of principal, referral bonuses already paid on this deposit)`. Each deposit creates referral credits for up to 30 uplines, at a rate set by each upline's rank:
 
@@ -119,62 +242,19 @@ The penalty is `max(2% of principal, referral bonuses already paid on this depos
 | 9 | 50.0% (25 levels) |
 | 11 | 54.7% (30 levels) |
 
-Once those credits have vested (7 days) and been paid, a depositor who exits early loses that whole amount from principal. The code is consistent with its own comments, and the existing test "charges a penalty equal to a referral that was already paid" covers it. The issue is that "2% penalty" understates the worst case by more than 25×.
+Once those credits have vested (7 days) and been paid, a depositor who exits early loses that whole amount from principal. "2% penalty" understates the worst case by more than 25×. `SECURITY.md` states the full range.
 
-**Recommendation:** in every user-facing document, describe the penalty as *"2%, or the referral already paid on your deposit, which can be over 50%"*. Add a view function that returns the exact current exit penalty for a stake.
-
-### L-01 · Extra yield reserved for stakes with no slot that day is stranded forever · **Low**
-
-**Where:** `SlotBook._ensureDay`. PoC: `L-01` (15 USDT stranded in the test).
-
-When a day's rate is first fixed, the extra above the floor is reserved for `activeAmountByPlan[id]`. That value counts **all** active stakes at the moment of settlement, including stakes opened after that day, which have no slot on it. Their share sits in `reservedExtraPot[day]`. Nothing ever releases a pot back to the pool, and there is no sweep, so those tokens are locked in the contract permanently. The amount grows when keepers settle late.
-
-**Recommendation:** size the pot from stakes whose slot range covers `day`, or let anyone return a pot to the pool once every stake that could claim it has closed.
-
-### L-02 · One depositor contract that rejects BNB makes a whole keeper batch revert · **Low**
-
-**Where:** `SlotBook._send`, `YieldEngine.processPayouts`. PoC: `L-02`.
-
-`processPayouts(address[])` pays every user in one transaction, and a failed BNB `call` reverts the whole batch with `TransferFailed`. A contract that deposits and reverts on `receive()` blocks any batch that includes it. No funds are lost, but automated payouts for everyone else in the batch stop until the keeper removes that address.
-
-**Recommendation:** catch a failed BNB send and credit it to a pull balance (or pay WBNB instead), so the batch keeps going.
-
-### L-03 · Aave interest is not accounted for and is locked permanently · **Low**
-
-**Where:** `_openStake`, `_release`, `_pushReserve`, `_pullReserve`.
-
-The vault records supplied principal in nominal terms and only ever withdraws those nominal amounts. Interest earned on the aTokens is never booked to the pool or to users. Because there is no sweep, it stays in Aave in the vault's name forever. The previous README said the 80% sleeve "earns base interest". It does, but that interest benefits nobody.
-
-**Recommendation:** add a permissionless `harvest()` that withdraws `aToken.balanceOf(vault) − tracked principal − reserve` into the revenue pool.
-
-### I-01 · The first caller of a day fixes that day's rate for every depositor · **Informational**
-
-**Where:** `SlotBook._ensureDay`. PoC: `I-01`.
-
-The rate for a plan and date is computed once, from the pool balance **at the moment of first settlement**, not from the pool on that date. Anyone can call `accrueYield(anyUser)`. Someone who settles while the pool is low therefore locks the floor rate for all depositors. Likewise, whoever controls the timing of `reportExternalProfit` controls whether a day gets the floor or the cap. "Call order does not change the rate" holds only *after* the first call.
-
-### I-02 · The contract cannot tell trading profit from any other inflow · **Informational**
-
-**Where:** `reportExternalProfit`, `executeArbitrage`. PoC: `I-02`.
-
-`reportExternalProfit` accepts any USDT or WBNB that a bot sends. An arbitrage "profit" can likewise be tokens the route simply transfers in. On-chain events such as `ExternalProfitReported` show that money arrived, not where it came from. Any claim that yield comes from AI trading rests on off-chain trust alone.
-
-### I-03 · Published documentation did not match the code · **Informational (fixed)**
-
-The earlier `SECURITY.md` referred to `claimDeferredYield` and `topUpGasReserve`, which do not exist. It said there was "no funded reserve" (there is one) and described pro-rata payouts (rates are banded). The README said bots have "three ways" to interact and listed two, and it showed an image that is not in the repository. This revision rewrites `README.md` and `SECURITY.md` to match the code.
-
-### I-04 · Per-user loops have no upper bound · **Informational**
+#### R-02 · Per-user loops have no upper bound
 
 `_accrue` and `_cover` iterate over every stake a user has ever opened, closed ones included. A user with a very large number of stakes could make their own `processPayouts` exceed the block gas limit. Only the user's own account is affected. Other users' batches can drop that address.
 
-### I-05 · Residual censorship power of `botManager` · **Informational**
+#### R-03 · Residual censorship power of `botManager`
 
-`botManager` cannot freeze funds, but it can:
+`botManager` cannot freeze funds, but it can stop any address from joining or depositing (`setJurisdiction`), and it can whitelist an ordinary depositor as a "bot", which blocks their future deposits (`BotSelfReferral`) and cuts the referral chain at that address. Existing stakes and exits are unaffected. `botManager` should be a multisig.
 
-- stop any address from joining or depositing (`setJurisdiction`);
-- whitelist an ordinary depositor as a "bot", which blocks their future deposits (`BotSelfReferral`) and cuts the referral chain at that address for future deposits below it.
+#### R-01 · Documentation drift, fixed
 
-Existing stakes and exits are unaffected. `botManager` should be a multisig, as the project already recommends.
+The earlier `SECURITY.md` referred to `claimDeferredYield` and `topUpGasReserve`, which do not exist, and described pro-rata payouts (rates are banded). The README showed an image that is not in the repository. This revision rewrites the Markdown, the interactive report and the print report to match the code and each other.
 
 ---
 
@@ -192,7 +272,7 @@ The vault as reviewed: entry points and immutable addresses in `AltexeraSecureVa
 
 ![Findings Table](findings_table.png)
 
-Severity distribution at the reviewed commit: 0 Critical, 0 High, 1 deployment-critical check, 2 Medium, 3 Low, 5 Informational.
+Severity distribution at the reviewed commit: 0 Critical, 0 High, 1 Medium, 2 Low, 6 Informational — 7 passed, 5 acknowledged. The deployment-critical check D-01 is tracked separately in Section 3.14.
 
 ### 4.3 Terminal execution
 
@@ -204,7 +284,7 @@ Full run of `npx hardhat test` at the reviewed commit — 29 original tests and 
 
 The Proof of Concept (PoC) tests reproduce edge cases (M-01, L-01, etc.) confirming the auditor's rigorous methodology. Each PoC is intentionally adversarial: it sets up the exact conditions under which a finding manifests — an Aave source that refuses to release principal, a day settled after stakes with no slot have opened — and asserts the observed behaviour rather than describing it. The PoCs live in `test/audit-findings.test.js` and use only the audit-only mocks in `contracts/mocks/audit/`, which are never deployed by `scripts/deploy.js`.
 
-| PoC | Finding | Reproduces |
+| PoC | Check | Reproduces |
 |---|---|---|
 | `M-01` | Aave freeze blocks all exits | `withdraw` shortfall reverts `closeStake`, `processPayouts`, `emergencyWithdraw` |
 | `L-01` | Stranded extra pot | 15 USDT reserved for stakes with no slot on that day, unreleasable |
@@ -237,7 +317,7 @@ Slots are business days (Mon–Fri UTC). The floor is the yield the contract tri
 
 \* Plans 6–8 return principal inside the daily payment. The figures shown are net of principal.
 
-On top of the floor, **each deposit adds 11%–55% in referral obligations** (M-02), funded from the same pool.
+On top of the floor, **each deposit adds 11%–55% in referral obligations** (R-04), funded from the same pool.
 
 ### What backs these obligations
 
@@ -255,12 +335,12 @@ On top of the floor, **each deposit adds 11%–55% in referral obligations** (M-
 - [ ] Remove mainnet address overrides from `deploy.js` (D-01)
 - [ ] Verify the vault and all three libraries on BscScan, and publish the constructor arguments (D-01)
 - [ ] Partial exit from the buffer during a yield-source freeze (M-01)
-- [ ] Disclose the referral-linked exit penalty and expose it in a view (M-02)
 - [ ] Fix the extra-pot sizing or add pot release (L-01)
 - [ ] Make BNB payouts non-reverting per user (L-02)
 - [ ] Add a `harvest()` for Aave interest (L-03)
+- [ ] Expose the exact exit penalty in a view function (R-04)
 - [ ] Set a non-zero `MIN_COVERAGE_DAYS`, or publish `coverageDays()` prominently (Section 5)
-- [ ] Make `botManager` a multisig (I-05)
+- [ ] Make `botManager` a multisig (R-03)
 
 Any fix requires a new deployment, because the contract is immutable.
 

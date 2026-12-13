@@ -1,18 +1,14 @@
 {
   "name": "altexera-vault",
   "version": "1.0.0",
+  "private": true,
+  "description": "Altexera Secure Vault - independent security audit, Hardhat test suite and print-ready report",
   "scripts": {
-    "compile": "npx hardhat compile",
-    "test": "npx hardhat test",
-    "deploy:bsc": "npx hardhat run scripts/deploy.js --network bsc",
-    "deploy:testnet": "npx hardhat run scripts/deploy.js --network bscTestnet"
+    "test": "hardhat test",
+    "pdf": "npx puppeteer print-to-pdf report_print.html Altexera_Security_Audit.pdf"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",
-    "dotenv": "^16.4.5",
-    "hardhat": "^2.22.4"
-  },
-  "dependencies": {
-    "@openzeppelin/contracts": "^5.6.1"
+    "hardhat": "^2.22.0"
   }
 }

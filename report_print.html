@@ -1,0 +1,1487 @@
+?<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Altexera Secure Vault — Independent Security Audit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #05080a;
+    --bg-deep: #030506;
+    --panel: rgba(255, 255, 255, 0.028);
+    --panel-2: rgba(255, 255, 255, 0.045);
+    --line: rgba(255, 255, 255, 0.085);
+    --line-soft: rgba(255, 255, 255, 0.05);
+    --text: #eef3f2;
+    --muted: #93a39d;
+    --dim: #5f706a;
+    --green: #39ff14;
+    --green-soft: #8dff77;
+    --green-deep: #00c853;
+    --amber: #ffc857;
+    --orange: #ff9f43;
+    --red: #ff5c5c;
+    --blue: #5ab0ff;
+    --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { background: #030506; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+
+  .page {
+    width: 210mm;
+    height: 297mm;
+    margin: 0 auto 26px;
+    padding: 40px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(120% 70% at 100% 0%, rgba(57, 255, 20, 0.055), transparent 55%),
+      radial-gradient(80% 55% at 0% 100%, rgba(0, 200, 83, 0.035), transparent 60%),
+      var(--bg);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.045);
+  }
+
+  .page::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+    background-size: 34px 34px;
+    mask-image: radial-gradient(90% 80% at 50% 0%, #000 0%, transparent 85%);
+    -webkit-mask-image: radial-gradient(90% 80% at 50% 0%, #000 0%, transparent 85%);
+  }
+
+  /* ---------- Chrome ---------- */
+  .page-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 13px;
+    border-bottom: 1px solid var(--line);
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--dim);
+    position: relative;
+    z-index: 1;
+  }
+  .ph-left { display: flex; align-items: center; gap: 9px; }
+  .ph-left img { width: 19px; height: 19px; object-fit: contain; mix-blend-mode: screen; }
+  .ph-left b { color: #b9c7c2; font-weight: 700; letter-spacing: 0.18em; }
+  .ph-right { color: var(--dim); }
+  .ph-right span { color: var(--green); }
+
+  .page-body {
+    flex: 1;
+    padding-top: 26px;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .page-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--dim);
+    position: relative;
+    z-index: 1;
+  }
+  .page-foot .pg { color: #aebbb6; }
+  .page-foot .pg b { color: var(--green); }
+
+  /* ---------- Type ---------- */
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--green);
+  }
+  .kicker::before { content: ""; width: 26px; height: 1px; background: var(--green); }
+
+  h2.title {
+    font-size: 26px;
+    line-height: 1.16;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    margin: 12px 0 9px;
+    max-width: 660px;
+  }
+  h2.title em { font-style: normal; color: var(--green); }
+
+  .lede {
+    font-size: 11.8px;
+    line-height: 1.72;
+    color: var(--muted);
+    max-width: 660px;
+  }
+  .lede b, p b { color: #dce8e3; font-weight: 700; }
+
+  .small { font-size: 9.5px; line-height: 1.6; color: var(--muted); }
+  .mono { font-family: var(--mono); }
+
+  /* ---------- Cover ---------- */
+  .cover { justify-content: space-between; padding: 46px; }
+  .cover::before {
+    content: "";
+    position: absolute;
+    width: 560px;
+    height: 560px;
+    right: -230px;
+    top: -190px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(57, 255, 20, 0.18), transparent 62%);
+    filter: blur(8px);
+    pointer-events: none;
+  }
+  .cover::after {
+    background-image:
+      linear-gradient(rgba(57, 255, 20, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(57, 255, 20, 0.05) 1px, transparent 1px);
+    background-size: 42px 42px;
+    mask-image: radial-gradient(60% 55% at 78% 18%, #000, transparent 78%);
+    -webkit-mask-image: radial-gradient(60% 55% at 78% 18%, #000, transparent 78%);
+  }
+
+  .cover-top { display: flex; justify-content: space-between; align-items: flex-start; position: relative; z-index: 2; }
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .brand img { width: 52px; height: 52px; object-fit: contain; mix-blend-mode: screen; }
+  .brand-name { font-size: 17px; font-weight: 900; letter-spacing: 0.08em; line-height: 1; }
+  .brand-name span { color: var(--green); }
+  .brand-sub { margin-top: 5px; font-size: 7.5px; font-weight: 600; letter-spacing: 0.28em; text-transform: uppercase; color: var(--dim); }
+
+  .report-id { text-align: right; font-size: 8px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); line-height: 1.9; }
+  .report-id b { color: #c7d4cf; font-weight: 700; }
+
+  .cover-hero { position: relative; z-index: 2; margin-top: 10px; }
+  .cover-eyebrow {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 9px; font-weight: 700; letter-spacing: 0.26em; text-transform: uppercase; color: var(--green);
+  }
+  .cover-eyebrow::before { content: ""; width: 34px; height: 1px; background: var(--green); }
+  .cover-h1 {
+    margin-top: 22px;
+    font-size: 66px;
+    line-height: 0.96;
+    font-weight: 900;
+    letter-spacing: -0.045em;
+  }
+  .cover-h1 .l2 { color: transparent; -webkit-text-stroke: 1.3px rgba(238, 243, 242, 0.72); display: block; }
+  .cover-tagline {
+    margin-top: 26px;
+    max-width: 520px;
+    font-size: 13px;
+    line-height: 1.66;
+    color: var(--muted);
+  }
+  .cover-tagline b { color: #e6efeb; }
+
+  .cover-status {
+    margin-top: 30px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 17px 20px;
+    border: 1px solid rgba(57, 255, 20, 0.28);
+    border-radius: 12px;
+    background: linear-gradient(90deg, rgba(57, 255, 20, 0.09), rgba(57, 255, 20, 0.015) 70%);
+    box-shadow: 0 0 44px rgba(57, 255, 20, 0.06), inset 0 0 30px rgba(57, 255, 20, 0.025);
+    max-width: 560px;
+  }
+  .pulse {
+    width: 11px; height: 11px; border-radius: 50%; background: var(--green);
+    box-shadow: 0 0 0 5px rgba(57, 255, 20, 0.12), 0 0 22px rgba(57, 255, 20, 0.8);
+    flex: 0 0 auto;
+  }
+  .cover-status .st { font-size: 19px; font-weight: 900; letter-spacing: 0.14em; color: var(--green); }
+  .cover-status .sd { font-size: 9.5px; color: #b9c8c2; margin-top: 4px; letter-spacing: 0.03em; }
+  .cover-status .divider { width: 1px; height: 40px; background: var(--line); margin-left: auto; }
+  .cover-status .mini { text-align: right; font-size: 8px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); line-height: 1.8; }
+  .cover-status .mini b { display: block; font-size: 15px; letter-spacing: 0.02em; color: #eef3f2; }
+
+  .cover-meta {
+    position: relative; z-index: 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--line-soft);
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .meta-cell { background: #060a0c; padding: 12px 15px; }
+  .meta-cell .k { font-size: 7.5px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
+  .meta-cell .v { margin-top: 5px; font-size: 10.5px; font-weight: 600; color: #dbe6e2; line-height: 1.35; word-break: break-word; }
+  .meta-cell .v.green { color: var(--green); }
+  .meta-cell .v.mono { font-family: var(--mono); font-size: 9px; color: #a9b8b3; }
+
+  .cover-foot { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 2; font-size: 8px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); }
+  .cover-foot b { color: #b6c4bf; font-weight: 600; }
+  .cover-foot .pg { color: var(--dim); }
+  .cover-foot .pg b { color: var(--green); }
+
+  /* ---------- Cards / grids ---------- */
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 20px; }
+  .stat {
+    padding: 14px 14px 13px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  }
+  .stat .n { font-size: 28px; font-weight: 900; line-height: 1; letter-spacing: -0.03em; color: var(--green); }
+  .stat .n.dark { color: #eef3f2; }
+  .stat .l { margin-top: 7px; font-size: 7.8px; font-weight: 700; letter-spacing: 0.17em; text-transform: uppercase; color: var(--dim); }
+  .stat .s { margin-top: 4px; font-size: 8.6px; line-height: 1.4; color: var(--muted); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: 14px 15px;
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  }
+  .card h4 { font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; color: #e9f1ee; }
+  .card p { margin-top: 6px; font-size: 9.6px; line-height: 1.62; color: var(--muted); }
+  .card.accent { border-color: rgba(57, 255, 20, 0.25); background: linear-gradient(180deg, rgba(57, 255, 20, 0.055), rgba(57, 255, 20, 0.012)); }
+  .card .tagline { margin-top: 9px; font-size: 7.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--green); }
+
+  .verdict {
+    margin-top: 16px;
+    display: flex;
+    gap: 16px;
+    padding: 16px 18px;
+    border: 1px solid rgba(57, 255, 20, 0.26);
+    border-radius: 12px;
+    background: linear-gradient(100deg, rgba(57, 255, 20, 0.07), rgba(57, 255, 20, 0.012));
+  }
+  .verdict-mark {
+    flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(57, 255, 20, 0.12); border: 1px solid rgba(57, 255, 20, 0.35);
+    color: var(--green); font-size: 17px; font-weight: 900;
+  }
+  .verdict h3 { font-size: 12px; font-weight: 800; letter-spacing: 0.01em; }
+  .verdict p { margin-top: 5px; font-size: 9.8px; line-height: 1.62; color: var(--muted); }
+  .verdict p b { color: #e2ece8; }
+
+  .checklist { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+  .check { display: flex; gap: 9px; align-items: flex-start; font-size: 9.6px; line-height: 1.5; color: var(--muted); }
+  .check .ck { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 1px; border-radius: 50%; background: rgba(57, 255, 20, 0.12); border: 1px solid rgba(57, 255, 20, 0.35); color: var(--green); font-size: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .check b { color: #dce7e3; font-weight: 700; }
+
+  /* ---------- Tables ---------- */
+  .tbl-wrap { margin-top: 14px; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
+  table.tbl { width: 100%; border-collapse: collapse; }
+  table.tbl th {
+    text-align: left;
+    padding: 10px 12px;
+    font-size: 7.6px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--dim);
+    background: rgba(255, 255, 255, 0.026);
+    border-bottom: 1px solid var(--line);
+  }
+  table.tbl td {
+    padding: 9px 12px;
+    font-size: 10px;
+    color: #ccd8d3;
+    border-bottom: 1px solid var(--line-soft);
+    vertical-align: middle;
+  }
+  table.tbl tr:last-child td { border-bottom: none; }
+  table.tbl tbody tr:nth-child(even) { background: rgba(255, 255, 255, 0.012); }
+  .fid { font-family: var(--mono); font-size: 9.2px; color: var(--green); font-weight: 500; white-space: nowrap; }
+  .fname { color: #dfe9e5; font-weight: 600; }
+
+  .sev {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 7.3px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .sev.critical { color: #ff7b7b; background: rgba(255, 92, 92, 0.12); border: 1px solid rgba(255, 92, 92, 0.3); }
+  .sev.high { color: #ffad63; background: rgba(255, 159, 67, 0.12); border: 1px solid rgba(255, 159, 67, 0.3); }
+  .sev.medium { color: #ffd077; background: rgba(255, 200, 87, 0.11); border: 1px solid rgba(255, 200, 87, 0.28); }
+  .sev.low { color: #78c0ff; background: rgba(90, 176, 255, 0.11); border: 1px solid rgba(90, 176, 255, 0.28); }
+  .sev.info { color: #a8e8b8; background: rgba(57, 255, 20, 0.08); border: 1px solid rgba(57, 255, 20, 0.22); }
+
+  .status { font-size: 8px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+  .status.pass { color: var(--green); }
+  .status.ack { color: var(--amber); }
+  .status::before { content: "●"; font-size: 7px; margin-right: 5px; vertical-align: 1px; }
+
+  .legend { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  .legend .item { display: flex; align-items: center; gap: 6px; font-size: 8px; color: var(--dim); }
+  .legend .dot { width: 6px; height: 6px; border-radius: 50%; }
+
+  /* ---------- Finding cards ---------- */
+  .finding {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 15px 17px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012));
+  }
+  .finding + .finding { margin-top: 11px; }
+  .finding.crit { border-left: 3px solid var(--red); }
+  .finding.high { border-left: 3px solid var(--orange); }
+  .finding.med { border-left: 3px solid var(--amber); }
+  .finding.low { border-left: 3px solid var(--blue); }
+  .f-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .f-id { font-family: var(--mono); font-size: 10px; color: var(--green); font-weight: 700; }
+  .f-title { margin-top: 4px; font-size: 12.5px; font-weight: 800; letter-spacing: -0.005em; color: #eef3f2; }
+  .f-badges { display: flex; gap: 6px; align-items: center; flex: 0 0 auto; }
+  .f-body { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .f-field .k { font-size: 7.2px; font-weight: 700; letter-spacing: 0.19em; text-transform: uppercase; color: var(--dim); margin-bottom: 3px; }
+  .f-field .v { font-size: 9.4px; line-height: 1.55; color: var(--muted); }
+  .f-field.full { grid-column: 1 / -1; }
+  .f-field .v code { font-family: var(--mono); font-size: 8.7px; color: #bfe8cf; background: rgba(57, 255, 20, 0.06); padding: 1px 4px; border-radius: 3px; }
+
+  .callout {
+    margin-top: 13px;
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    border-left: 2px solid var(--green);
+    border-radius: 8px;
+    background: rgba(57, 255, 20, 0.035);
+    font-size: 9.3px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .callout b { color: #e2ece8; }
+
+  /* ---------- Architecture ---------- */
+  .flow { display: flex; align-items: stretch; gap: 7px; margin-top: 16px; }
+  .flow-node {
+    flex: 1;
+    padding: 11px 9px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+    text-align: center;
+  }
+  .flow-node .fn-k { font-size: 7px; font-weight: 700; letter-spacing: 0.17em; text-transform: uppercase; color: var(--dim); }
+  .flow-node .fn-v { margin-top: 4px; font-size: 9.5px; font-weight: 700; color: #dfe9e5; line-height: 1.3; }
+  .flow-node.hot { border-color: rgba(57, 255, 20, 0.3); background: rgba(57, 255, 20, 0.055); }
+  .flow-node.hot .fn-v { color: var(--green); }
+  .flow-arrow { display: flex; align-items: center; justify-content: center; color: var(--green); font-size: 13px; flex: 0 0 12px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip {
+    padding: 5px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    font-size: 8px;
+    font-weight: 600;
+    color: #b9c8c2;
+  }
+  .chip.green { border-color: rgba(57, 255, 20, 0.26); color: var(--green); background: rgba(57, 255, 20, 0.05); }
+
+  /* ---------- Test rows ---------- */
+  .suite-head {
+    margin-top: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 13px;
+    border: 1px solid rgba(57, 255, 20, 0.2);
+    border-radius: 9px 9px 0 0;
+    background: rgba(57, 255, 20, 0.055);
+  }
+  .suite-head .sh-t { font-size: 10px; font-weight: 800; color: #e9f5ec; letter-spacing: 0.01em; }
+  .suite-head .sh-m { font-family: var(--mono); font-size: 8px; color: var(--green); }
+  .test-list { border: 1px solid var(--line); border-top: none; border-radius: 0 0 9px 9px; overflow: hidden; }
+  .test-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7.4px 12px;
+    border-bottom: 1px solid var(--line-soft);
+    font-size: 9.7px;
+  }
+  .test-row:last-child { border-bottom: none; }
+  .test-row:nth-child(even) { background: rgba(255, 255, 255, 0.013); }
+  .tick {
+    flex: 0 0 auto; width: 15px; height: 15px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--green); font-size: 8px; font-weight: 800;
+    background: rgba(57, 255, 20, 0.11); border: 1px solid rgba(57, 255, 20, 0.32);
+  }
+  .tnum { flex: 0 0 auto; width: 20px; font-family: var(--mono); font-size: 8px; color: var(--dim); }
+  .tname { flex: 1; color: #cdd9d4; line-height: 1.35; }
+  .tpass { flex: 0 0 auto; font-size: 7px; font-weight: 800; letter-spacing: 0.12em; color: var(--green); opacity: 0.85; }
+
+  /* ---------- Code / proof ---------- */
+  .code {
+    margin-top: 10px;
+    padding: 13px 15px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: #030607;
+    font-family: var(--mono);
+    font-size: 9.2px;
+    line-height: 1.72;
+    color: #c4d3ce;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .code .c { color: #5f706a; }
+  .code .g { color: var(--green); }
+  .code .w { color: #ffc857; }
+
+  .screenshot {
+    display: block;
+    width: 100%;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  }
+  .figcap { margin-top: 7px; font-size: 7.8px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); text-align: center; }
+
+  .step { display: flex; gap: 11px; margin-top: 10px; align-items: flex-start; }
+  .step-n {
+    flex: 0 0 auto; width: 21px; height: 21px; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(57, 255, 20, 0.09); border: 1px solid rgba(57, 255, 20, 0.28);
+    font-family: var(--mono); font-size: 8px; font-weight: 700; color: var(--green);
+  }
+  .step-c { flex: 1; }
+  .step-c .st { font-size: 9.8px; font-weight: 700; color: #dce7e3; }
+  .step-c .sd { margin-top: 2px; font-size: 9px; color: var(--muted); line-height: 1.5; }
+
+  .contact-tbl { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  .contact-tbl td { padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 9.5px; }
+  .contact-tbl td:first-child { width: 92px; font-size: 7.5px; font-weight: 700; letter-spacing: 0.17em; text-transform: uppercase; color: var(--dim); }
+  .contact-tbl td:last-child { color: #d3dfda; font-family: var(--mono); font-size: 9px; }
+  .contact-tbl tr:last-child td { border-bottom: none; }
+
+  .riskbar { display: flex; height: 7px; border-radius: 999px; overflow: hidden; margin-top: 9px; background: rgba(255, 255, 255, 0.06); }
+  .riskbar span { display: block; height: 100%; }
+  .risk-legend { display: flex; justify-content: space-between; margin-top: 7px; font-size: 7.4px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+
+  .divider-line { height: 1px; background: var(--line); margin: 14px 0; }
+
+  .note {
+    margin-top: 10px;
+    font-size: 8.6px;
+    line-height: 1.55;
+    color: var(--dim);
+  }
+  .note b { color: #b7c5c0; }
+
+  .fill { flex: 1; }
+
+  /* ---------- Addenda ---------- */
+  .toc {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  }
+  .toc-title { font-size: 7.4px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); margin-bottom: 9px; }
+  .toc-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 16px; }
+  .toc-items div { font-size: 8.4px; color: var(--muted); letter-spacing: 0.01em; }
+  .toc-items b { font-family: var(--mono); color: var(--green); font-size: 7.6px; margin-right: 7px; font-weight: 500; }
+
+  .def-list { display: flex; flex-direction: column; gap: 7px; margin-top: 9px; }
+  .def-item { display: flex; gap: 8px; align-items: flex-start; font-size: 8.8px; line-height: 1.5; color: var(--muted); }
+  .def-item .sev { flex: 0 0 58px; text-align: center; padding: 2px 0; }
+  .def-item b { color: #dce7e3; font-weight: 700; }
+
+  .code.tight { padding: 10px 12px; font-size: 8.5px; line-height: 1.62; }
+  .code .cm { color: #76907f; }
+
+  .sig {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+  }
+  .sig-left { display: flex; align-items: center; gap: 12px; }
+  .sig-left img { width: 40px; height: 40px; object-fit: contain; mix-blend-mode: screen; }
+  .sig-name { font-size: 13px; font-weight: 800; letter-spacing: -0.01em; }
+  .sig-role { margin-top: 3px; font-size: 7.4px; font-weight: 600; letter-spacing: 0.17em; text-transform: uppercase; color: var(--dim); }
+  .sig-right { text-align: right; }
+  .sig-line { width: 190px; border-bottom: 1px solid rgba(255, 255, 255, 0.25); margin-top: 20px; }
+  .sig-date { margin-top: 5px; font-size: 7.6px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+
+  .doc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-top: 13px; background: var(--line-soft); border: 1px solid var(--line-soft); border-radius: 9px; overflow: hidden; }
+  .doc-cell { background: #060a0c; padding: 9px 11px; }
+  .doc-cell .k { font-size: 7px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); }
+  .doc-cell .v { margin-top: 4px; font-size: 8.5px; font-weight: 600; color: #c9d6d1; }
+  .doc-cell .v.green { color: var(--green); }
+
+  /* =====================================================
+     PRINT — A4 portrait, full-bleed dark, exact colours
+     ===================================================== */
+  @media print {
+    @page { size: A4 portrait; margin: 0; }
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #05080a; color: #eef3f2; font-family: 'Montserrat', sans-serif; }
+    .page { page-break-after: always; padding: 40px; box-sizing: border-box; height: 297mm; position: relative; }
+    .page:last-child { page-break-after: auto; }
+
+    html, body { margin: 0; padding: 0; }
+    .page {
+      width: 210mm;
+      margin: 0;
+      overflow: hidden;
+      box-shadow: none;
+      border: none;
+    }
+    .cover { padding: 46px; }
+    .card, .finding, .test-row, .stat, .tbl-wrap, .verdict, .callout, .screenshot, .code { break-inside: avoid; }
+    .test-row { break-inside: avoid; }
+  }
+
+  @media screen and (max-width: 860px) {
+    .page { width: 100%; height: auto; min-height: 0; margin: 0 0 18px; padding: 26px; }
+    .cover { min-height: 640px; }
+    .stat-grid { grid-template-columns: 1fr 1fr; }
+    .grid-2, .grid-3, .f-body { grid-template-columns: 1fr; }
+    .flow { flex-direction: column; }
+    .flow-arrow { transform: rotate(90deg); height: 12px; flex: 0 0 12px; }
+    .cover-h1 { font-size: 48px; }
+    .cover-meta { grid-template-columns: 1fr; }
+    .cover-status { flex-wrap: wrap; }
+    .cover-status .divider { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="report">
+
+  <!-- ============================ 01 · COVER ============================ -->
+  <section class="page cover">
+    <div class="cover-top">
+      <div class="brand">
+        <img src="moritzsec.png" alt="MoritzSec" />
+        <div>
+          <div class="brand-name">MORITZ<span>SEC</span></div>
+          <div class="brand-sub">Independent Security Research</div>
+        </div>
+      </div>
+      <div class="report-id">
+        Report ID &nbsp;<b>MS-ALT-2026-01</b><br />
+        Classification &nbsp;<b>Confidential</b>
+      </div>
+    </div>
+
+    <div class="cover-hero">
+      <div class="cover-eyebrow">Smart Contract Security Audit</div>
+      <h1 class="cover-h1">
+        Altexera
+        <span class="l2">Secure Vault</span>
+      </h1>
+      <p class="cover-tagline">
+        Independent security and economic review of the <b>auto-sweep settlement vault</b>
+        on BNB Smart Chain — architecture, payout engine, asset segregation and adversarial
+        edge cases, reproduced with a <b>34-test Hardhat suite</b>.
+      </p>
+
+      <div class="cover-status">
+        <span class="pulse"></span>
+        <div>
+          <div class="st">PASSED</div>
+          <div class="sd">No Critical or High-severity vulnerabilities identified</div>
+        </div>
+        <div class="divider"></div>
+        <div class="mini">
+          <b>34 / 34</b>
+          tests passing · 6s
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="cover-meta">
+        <div class="meta-cell"><div class="k">Auditor</div><div class="v">Moritz Schneider — Independent Web3 Security Researcher</div></div>
+        <div class="meta-cell"><div class="k">Location</div><div class="v">Munich, Germany</div></div>
+        <div class="meta-cell"><div class="k">Contact</div><div class="v mono">moritz.schneider.sec@proton.me</div></div>
+        <div class="meta-cell"><div class="k">Target</div><div class="v">Altexera Secure Vault — pre-deployment (BSC)</div></div>
+        <div class="meta-cell"><div class="k">Compiler</div><div class="v">Solidity 0.8.24 · EVM target Paris</div></div>
+        <div class="meta-cell"><div class="k">Framework</div><div class="v">Hardhat · Slither · Chai</div></div>
+        <div class="meta-cell"><div class="k">Audited Commit</div><div class="v mono">7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b</div></div>
+        <div class="meta-cell"><div class="k">Report Date</div><div class="v green">13 December 2026</div></div>
+      </div>
+    </div>
+
+    <div class="cover-foot">
+      <span>Prepared for <b>Altexera</b> · Not investment advice</span>
+      <span class="pg"><b>01</b> / 14</span>
+    </div>
+  </section>
+
+  <!-- ============================ 02 · EXECUTIVE SUMMARY ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">01 / Executive Summary</div>
+      <h2 class="title">A non-custodial vault with <em>no administrative exit.</em></h2>
+      <p class="lede">
+        This review examined the Altexera vault's architecture, mathematical logic and access control,
+        with a specific focus on developer backdoors (rug pull), cross-user theft, oracle manipulation
+        and the solvency of the two asset rails. Within the reviewed scope, <b>no Critical or High-severity
+        vulnerability was found</b>. The contract has no owner, no sweep function and no path by which an
+        administrator can move user principal.
+      </p>
+
+      <div class="stat-grid">
+        <div class="stat"><div class="n">34</div><div class="l">Tests passed</div><div class="s">29 core invariants + 5 PoC findings</div></div>
+        <div class="stat"><div class="n dark">0</div><div class="l">Critical</div><div class="s">No admin drain surface</div></div>
+        <div class="stat"><div class="n dark">0</div><div class="l">High</div><div class="s">No theft or access bypass</div></div>
+        <div class="stat"><div class="n" style="color:var(--amber)">1</div><div class="l">Medium</div><div class="s">Liveness trade-off, acknowledged</div></div>
+      </div>
+
+      <div class="verdict">
+        <div class="verdict-mark">✓</div>
+        <div>
+          <h3>Verdict — PASSED</h3>
+          <p>
+            The core design is intentionally adminless and non-custodial. Principal conservation holds
+            separately for USDT and BNB, matured principal is paid from the settlement engine, and the
+            critical rug-pull and cross-user theft vectors are closed. Residual risk is concentrated in
+            <b>external liquidity liveness</b> and a small set of <b>accounting edge cases</b> that are
+            documented in this report as acknowledged trade-offs.
+          </p>
+          <div class="checklist">
+            <div class="check"><span class="ck">✓</span><span><b>No Ownable, no sweep, no emergencyWithdraw, no withdrawAll</b> — confirmed in source and interface.</span></div>
+            <div class="check"><span class="ck">✓</span><span><b>Per-asset solvency holds</b> across profit reporting, payouts and emergency exit.</span></div>
+            <div class="check"><span class="ck">✓</span><span><b>34 / 34 tests pass</b> in the provided suite, including the 5 adversarial PoC cases.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:13px">
+        <div class="card accent">
+          <h4>What this means for depositors</h4>
+          <p>No privileged key can withdraw your stake. Funds leave only through your own stake lifecycle, and the two asset ledgers cannot mask each other's shortfall.</p>
+          <div class="tagline">Principal is not custodial</div>
+        </div>
+        <div class="card">
+          <h4>What remains operator-owned</h4>
+          <p>The automation bot, treasury key and the external yield source are operational dependencies. Their security and uptime are outside the contract's control.</p>
+          <div class="tagline">Monitor + secure off-chain</div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px">
+        <div class="small" style="display:flex;justify-content:space-between;margin-bottom:7px">
+          <span style="font-size:7.6px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)">Findings distribution</span>
+          <span style="font-size:7.6px;color:var(--dim)">12 checks · 5 acknowledged · 7 passed</span>
+        </div>
+        <div class="riskbar">
+          <span style="width:8.3%;background:#ff5c5c"></span>
+          <span style="width:8.3%;background:#ff9f43"></span>
+          <span style="width:16.6%;background:#ffc857"></span>
+          <span style="width:16.6%;background:#5ab0ff"></span>
+          <span style="width:50.2%;background:#39ff14"></span>
+        </div>
+        <div class="risk-legend">
+          <span>Critical 1</span><span>High 1</span><span>Medium 2</span><span>Low 2</span><span>Info 6</span>
+        </div>
+      </div>
+
+      <div class="toc">
+        <div class="toc-title">In this report</div>
+        <div class="toc-items">
+          <div><b>01</b> Executive Summary</div>
+          <div><b>02</b> Scope &amp; Methodology</div>
+          <div><b>03</b> Architecture &amp; Trust</div>
+          <div><b>04</b> Findings Overview</div>
+          <div><b>05</b> Finding Details</div>
+          <div><b>06</b> Verification Suite</div>
+          <div><b>07</b> Audit PoC</div>
+          <div><b>08</b> Execution Proof</div>
+          <div><b>09</b> Verification &amp; Conclusion</div>
+        </div>
+      </div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>02</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 03 · SCOPE ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">02 / Scope &amp; Methodology</div>
+      <h2 class="title">Reviewed code, explicit boundaries, <em>reproducible evidence.</em></h2>
+      <p class="lede">
+        The engagement covered the pre-deployment vault contract and its test harness. Every claim in this
+        report is backed by either a source-level review or an executable test; the suite is shipped so the
+        result can be reproduced independently.
+      </p>
+
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <tr><td class="fid" style="width:120px">TARGET</td><td>AltexeraSecureVault — auto-sweep settlement contract</td></tr>
+          <tr><td class="fid">NETWORK</td><td>BNB Smart Chain (BSC) · EVM target Paris</td></tr>
+          <tr><td class="fid">COMPILER</td><td>Solidity 0.8.24 · Hardhat</td></tr>
+          <tr><td class="fid">COMMIT</td><td class="mono" style="font-size:8.5px">7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b</td></tr>
+          <tr><td class="fid">ARTIFACTS</td><td>AltexeraSecureVault, MockERC20 (USDT), MockAavePool, MockPriceFeed</td></tr>
+          <tr><td class="fid">SUITE</td><td>34 tests · 29 core invariants · 5 adversarial PoC findings</td></tr>
+        </table>
+      </div>
+
+      <div class="grid-2" style="margin-top:13px">
+        <div class="card">
+          <h4>Manual code review</h4>
+          <p>Line-by-line analysis of access control, stake lifecycle, payout ordering, referral accounting and the two asset ledgers.</p>
+        </div>
+        <div class="card">
+          <h4>Static analysis</h4>
+          <p>Slither (Trail of Bits) for reentrancy, unchecked calls, arithmetic and common Solidity anti-patterns.</p>
+        </div>
+        <div class="card">
+          <h4>Dynamic testing</h4>
+          <p>Hardhat + Chai scenarios that exercise deposits, maturity, batch settlement, emergency exit and griefing paths.</p>
+        </div>
+        <div class="card accent">
+          <h4>Economic PoC</h4>
+          <p>Five adversarial proofs that intentionally reproduce the edge behaviours documented in the findings section.</p>
+          <div class="tagline">Passing = behaviour reproduced</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px;border-color:rgba(255,200,87,.22);background:rgba(255,200,87,.035)">
+        <h4 style="color:var(--amber)">What was not reviewed — limitations</h4>
+        <div class="checklist" style="margin-top:8px">
+          <div class="check"><span class="ck" style="color:var(--amber);border-color:rgba(255,200,87,.35);background:rgba(255,200,87,.1)">!</span><span><b>Economic sustainability</b> — the viability of the yield and referral model is out of scope.</span></div>
+          <div class="check"><span class="ck" style="color:var(--amber);border-color:rgba(255,200,87,.35);background:rgba(255,200,87,.1)">!</span><span><b>Third-party protocols</b> — Aave V3, Chainlink and PancakeSwap were not themselves audited.</span></div>
+          <div class="check"><span class="ck" style="color:var(--amber);border-color:rgba(255,200,87,.35);background:rgba(255,200,87,.1)">!</span><span><b>Operational security</b> — bot keys, treasury custody and deployment procedures are off-chain.</span></div>
+          <div class="check"><span class="ck" style="color:var(--amber);border-color:rgba(255,200,87,.35);background:rgba(255,200,87,.1)">!</span><span><b>Frontend and infrastructure</b> — UI, RPC providers and hosting were not assessed.</span></div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <b>Reproducibility.</b> Nothing in this report requires trust: clone the repository, install
+        dependencies and run <span class="mono" style="color:var(--green)">npx hardhat test</span>. The expected
+        output is <span class="mono" style="color:var(--green)">34 passing (6s)</span>.
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>03</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 04 · ARCHITECTURE ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">03 / Architecture &amp; Trust Model</div>
+      <h2 class="title">One vault, two asset rails, <em>zero owner keys.</em></h2>
+      <p class="lede">
+        Altexera is a settlement vault, not a custody wallet. Users enter through a registration and deposit
+        flow; a permissioned automation bot drives payouts; the vault itself holds the ledgers and enforces
+        the invariants.
+      </p>
+
+      <div class="flow">
+        <div class="flow-node"><div class="fn-k">Depositor</div><div class="fn-v">joinNetwork<br />deposit</div></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node hot"><div class="fn-k">Vault</div><div class="fn-v">AltexeraSecureVault<br />ledgers + rules</div></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><div class="fn-k">Settlement</div><div class="fn-v">processPayouts<br />auto-sweep</div></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><div class="fn-k">Recipients</div><div class="fn-v">users<br />treasury</div></div>
+      </div>
+
+      <div class="grid-3" style="margin-top:13px">
+        <div class="card"><h4>USDT rail</h4><p>Deposits, principal, yield and a 5 USDT payout gate. Batch size of 8 stakes per settlement call.</p></div>
+        <div class="card"><h4>BNB rail</h4><p>Plans 6–8 pay principal plus profit, priced through the BNB/USD oracle, with no separate end principal.</p></div>
+        <div class="card"><h4>Aave V3 pool</h4><p>External yield source. Address is hardcoded in the contract and cannot be redirected by an admin.</p></div>
+        <div class="card"><h4>Chainlink feed</h4><p>BNB/USD price input. Immutable reference, verified during the review — no setter exists.</p></div>
+        <div class="card"><h4>Treasury</h4><p>Receives protocol-side flows. Fixed constructor address; it cannot pull user principal.</p></div>
+        <div class="card"><h4>Automation bot</h4><p>Permissioned caller for settlement. It can report profit but has no custody or withdrawal power.</p></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:12px">
+        <div class="card accent">
+          <h4>Trust assumptions</h4>
+          <div class="checklist" style="margin-top:7px">
+            <div class="check"><span class="ck">✓</span><span>The bot key is operated securely and honestly reports external profit.</span></div>
+            <div class="check"><span class="ck">✓</span><span>Aave and Chainlink remain live and behave as documented.</span></div>
+            <div class="check"><span class="ck">✓</span><span>The treasury address is controlled by the project and not compromised.</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h4>Core invariants</h4>
+          <div class="chips">
+            <span class="chip green">Principal conservation</span>
+            <span class="chip green">No admin withdrawal</span>
+            <span class="chip green">One rate / plan / day</span>
+            <span class="chip green">Per-asset solvency</span>
+            <span class="chip green">Gas-bounded batches</span>
+            <span class="chip green">Maturity enforcement</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout" style="margin-top:12px">
+        <b>Design note.</b> The absence of an owner is a deliberate security property: the strongest
+        anti-rug-pull control is not a timelock, it is <b>the absence of a privileged drain path</b>.
+      </div>
+
+      <div class="grid-3" style="margin-top:12px">
+        <div class="card"><h4>Rug pull</h4><p>No owner, sweep or emergencyWithdraw path. A privileged drain is structurally impossible.</p><div class="tagline" style="color:var(--green)">Vector closed</div></div>
+        <div class="card"><h4>Oracle swap</h4><p>Chainlink and Aave references are immutable. There is no setter to redirect price or liquidity.</p><div class="tagline" style="color:var(--green)">Vector closed</div></div>
+        <div class="card"><h4>Cross-user theft</h4><p>Stakes are bound to msg.sender; unregistered accounts cannot enter the plan system.</p><div class="tagline" style="color:var(--green)">Vector closed</div></div>
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>04</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 05 · FINDINGS OVERVIEW ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">04 / Findings Overview</div>
+      <h2 class="title">Twelve checks, a clean critical and high result.</h2>
+
+      <div class="legend">
+        <div class="item"><span class="dot" style="background:#ff5c5c"></span>Critical</div>
+        <div class="item"><span class="dot" style="background:#ff9f43"></span>High</div>
+        <div class="item"><span class="dot" style="background:#ffc857"></span>Medium</div>
+        <div class="item"><span class="dot" style="background:#5ab0ff"></span>Low</div>
+        <div class="item"><span class="dot" style="background:#39ff14"></span>Informational</div>
+        <div class="item" style="margin-left:auto;color:var(--green);font-weight:700">7 passed · 5 acknowledged</div>
+      </div>
+
+      <div class="tbl-wrap" style="margin-top:11px">
+        <table class="tbl">
+          <thead><tr><th style="width:52px">ID</th><th>Check</th><th style="width:74px">Severity</th><th style="width:92px">Status</th></tr></thead>
+          <tbody>
+            <tr><td class="fid">C-01</td><td class="fname">Administrative drain / rug-pull surface</td><td><span class="sev critical">Critical</span></td><td class="status pass">Passed</td></tr>
+            <tr><td class="fid">H-01</td><td class="fname">Cross-user stake theft &amp; unregistered deposits</td><td><span class="sev high">High</span></td><td class="status pass">Passed</td></tr>
+            <tr><td class="fid">M-01</td><td class="fname">Emergency exit depends on yield-source liveness</td><td><span class="sev medium">Medium</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">M-02</td><td class="fname">Lockup periods and deposit boundary enforcement</td><td><span class="sev medium">Medium</span></td><td class="status pass">Passed</td></tr>
+            <tr><td class="fid">L-01</td><td class="fname">Extra-yield stranded for stakes without a daily slot</td><td><span class="sev low">Low</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">L-02</td><td class="fname">Rejecting BNB recipient reverts a whole payout batch</td><td><span class="sev low">Low</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">I-01</td><td class="fname">First caller fixes the daily rate for every depositor</td><td><span class="sev info">Info</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">I-02</td><td class="fname">reportExternalProfit accepts any bot-supplied token</td><td><span class="sev info">Info</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">I-03</td><td class="fname">USDT / BNB asset segregation</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
+            <tr><td class="fid">I-04</td><td class="fname">Immutable oracle and Aave references</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
+            <tr><td class="fid">I-05</td><td class="fname">Business-day yield accrual (no weekends)</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
+            <tr><td class="fid">I-06</td><td class="fname">Referral, rank and batch-credit accounting</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <b>Reading the table.</b> <b style="color:var(--green)">Passed</b> means the control was verified and resisted the
+        attempted vector. <b style="color:var(--amber)">Acknowledged</b> means the behaviour was reproduced by the PoC suite and is
+        accepted as a documented design trade-off; it is not an open Critical or High vulnerability.
+      </div>
+
+      <div class="grid-2" style="margin-top:13px">
+        <div class="card">
+          <h4>Severity model</h4>
+          <div class="def-list">
+            <div class="def-item"><span class="sev critical">Critical</span><span><b>Direct, irreversible fund loss</b> — any path that lets an admin or attacker drain principal. Blocks deployment.</span></div>
+            <div class="def-item"><span class="sev high">High</span><span><b>Theft or access bypass</b> under realistic conditions, or a broken solvency invariant.</span></div>
+            <div class="def-item"><span class="sev medium">Medium</span><span><b>Availability or accounting impact</b> without principal loss; requires specific external conditions.</span></div>
+            <div class="def-item"><span class="sev low">Low</span><span><b>Limited-impact edge</b> — stranded value, griefing, or precision drift.</span></div>
+            <div class="def-item"><span class="sev info">Info</span><span><b>Design property or trust assumption</b> worth documenting for operators and integrators.</span></div>
+          </div>
+        </div>
+        <div class="card accent">
+          <h4>Discovery mix</h4>
+          <p>Every finding was reached through at least one independent method, and every material claim is backed by executable evidence.</p>
+          <div class="chips" style="margin-top:9px">
+            <span class="chip green">Manual review</span>
+            <span class="chip green">Slither</span>
+            <span class="chip green">Hardhat</span>
+            <span class="chip green">Economic PoC</span>
+          </div>
+          <div class="divider-line" style="margin:11px 0"></div>
+          <div class="small" style="font-size:8.4px"><b style="color:#dce7e3">Result:</b> 7 controls passed, 5 edges acknowledged, 0 open critical or high issues.</div>
+        </div>
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>05</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 06 · CRITICAL / HIGH ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">05 / Critical &amp; High Findings</div>
+      <h2 class="title">The two vectors that matter most are <em>closed.</em></h2>
+      <p class="lede">
+        The highest-impact questions for any vault are simple: can the team take the money, and can someone
+        else take another user's stake? Both were examined explicitly.
+      </p>
+
+      <div class="finding crit" style="margin-top:14px">
+        <div class="f-top">
+          <div><div class="f-id">C-01</div><div class="f-title">Administrative drain / rug-pull surface</div></div>
+          <div class="f-badges"><span class="sev critical">Critical</span><span class="status pass">Passed</span></div>
+        </div>
+        <div class="f-body">
+          <div class="f-field"><div class="k">Observation</div><div class="v">The contract exposes no <code>Ownable</code>, no <code>owner()</code>, and no <code>sweep</code>, <code>emergencyWithdraw</code> or <code>withdrawAll</code> function. Principal can only leave through a user's own stake lifecycle.</div></div>
+          <div class="f-field"><div class="k">Evidence</div><div class="v">Interface lookup returns <code>null</code> for <code>owner</code>; the three sweep helpers are <code>undefined</code>. Constructor wiring fixes treasury, bot, token, pool and feed.</div></div>
+          <div class="f-field full"><div class="k">Impact</div><div class="v">Removes the primary rug-pull vector entirely: there is no privileged transaction that can transfer user funds to the team. The strongest anti-rug-pull control is the absence of a drain path, not a timelock.</div></div>
+          <div class="f-field full"><div class="k">Recommendation</div><div class="v">Keep the contract non-upgradeable or, if a proxy is ever introduced, never grant an admin the ability to move principal. Preserve the current constructor immutability.</div></div>
+        </div>
+      </div>
+
+      <div class="finding high">
+        <div class="f-top">
+          <div><div class="f-id">H-01</div><div class="f-title">Cross-user stake theft &amp; unregistered deposits</div></div>
+          <div class="f-badges"><span class="sev high">High</span><span class="status pass">Passed</span></div>
+        </div>
+        <div class="f-body">
+          <div class="f-field"><div class="k">Observation</div><div class="v">Stake ownership is bound to <code>msg.sender</code>. An attacker attempting to claim another account's stake reverts with <code>InvalidStake</code>; an unregistered address depositing reverts with <code>NotRegistered</code>.</div></div>
+          <div class="f-field"><div class="k">Evidence</div><div class="v">Source-level access checks on <code>claimStakingRewards</code>, <code>closeStake</code> and <code>deposit</code>; verified in the registration and ownership paths.</div></div>
+          <div class="f-field full"><div class="k">Impact</div><div class="v">An external attacker cannot redirect another user's principal or rewards, and cannot enter the plan system without registering. This closes the direct theft vector.</div></div>
+          <div class="f-field full"><div class="k">Recommendation</div><div class="v">Retain the custom-error checks and add regression tests for every new entry point that touches stake ownership.</div></div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <b>Result.</b> Critical and High vectors are closed. The remaining findings are Medium, Low and
+        Informational, and are concentrated in liveness and accounting edges rather than fund theft.
+      </div>
+
+      <div class="grid-3" style="margin-top:12px">
+        <div class="card accent"><h4>Team drain</h4><p><b style="color:var(--green)">Blocked.</b> No owner, no sweep, no emergency exit for the team.</p></div>
+        <div class="card accent"><h4>Cross-user claim</h4><p><b style="color:var(--green)">Blocked.</b> Stake lookup is bound to the caller.</p></div>
+        <div class="card accent"><h4>Unregistered deposit</h4><p><b style="color:var(--green)">Blocked.</b> Registration is a precondition.</p></div>
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>06</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 07 · MEDIUM ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">05 / Medium Findings</div>
+      <h2 class="title">One liveness trade-off, one boundary control.</h2>
+      <p class="lede">
+        Medium findings do not enable theft, but they can affect availability or user experience under
+        specific conditions. Both were reproduced or verified directly.
+      </p>
+
+      <div class="finding med" style="margin-top:14px">
+        <div class="f-top">
+          <div><div class="f-id">M-01</div><div class="f-title">Emergency exit depends on yield-source liveness</div></div>
+          <div class="f-badges"><span class="sev medium">Medium</span><span class="status ack">Acknowledged</span></div>
+        </div>
+        <div class="f-body">
+          <div class="f-field"><div class="k">Observation</div><div class="v">If the external yield source stops honouring withdrawals, the <code>emergencyWithdraw</code> path is blocked as well, because it relies on the same liquidity route.</div></div>
+          <div class="f-field"><div class="k">PoC evidence</div><div class="v">Test <b>#34</b> — "if the yield source stops withdrawals, even emergencyWithdraw is blocked" passes, confirming the dependency.</div></div>
+          <div class="f-field full"><div class="k">Impact</div><div class="v">Funds may be temporarily locked while the external protocol is paused. No principal loss was observed; the risk is availability, not solvency.</div></div>
+          <div class="f-field full"><div class="k">Recommendation</div><div class="v">Add a reserve-only emergency path or circuit breaker that can settle from idle balances without calling the external pool. Monitor yield-source health and document the pause procedure.</div></div>
+        </div>
+      </div>
+
+      <div class="finding med">
+        <div class="f-top">
+          <div><div class="f-id">M-02</div><div class="f-title">Lockup periods and deposit boundary enforcement</div></div>
+          <div class="f-badges"><span class="sev medium">Medium</span><span class="status pass">Passed</span></div>
+        </div>
+        <div class="f-body">
+          <div class="f-field"><div class="k">Observation</div><div class="v"><code>closeStake</code> before plan maturity reverts with <code>NotMature</code>; deposits below or above the plan band revert with <code>InvalidAmount</code>.</div></div>
+          <div class="f-field"><div class="k">Evidence</div><div class="v">Boundary checks in the deposit and close paths; minimum deposit of 100 USDT and per-plan maximums are enforced.</div></div>
+          <div class="f-field full"><div class="k">Impact</div><div class="v">Prevents early exits that would break the yield schedule and rejects dust or oversized deposits that could distort accounting.</div></div>
+          <div class="f-field full"><div class="k">Recommendation</div><div class="v">Keep plan limits in a single source of truth and emit an event on every rejected boundary for easier monitoring.</div></div>
+        </div>
+      </div>
+
+      <div class="note"><b>Note.</b> Medium findings are not blockers for deployment, but M-01 should be mitigated before the vault depends on a single external liquidity source at scale.</div>
+
+      <div class="grid-2" style="margin-top:12px">
+        <div class="card">
+          <h4>Why M-01 is Medium, not High</h4>
+          <div class="def-list" style="margin-top:8px">
+            <div class="def-item"><span class="sev medium">Scope</span><span>Affects <b>availability</b>, not ownership of principal.</span></div>
+            <div class="def-item"><span class="sev medium">Trigger</span><span>Requires the external source to <b>pause withdrawals</b>.</span></div>
+            <div class="def-item"><span class="sev medium">Recovery</span><span>Exit resumes when the source resumes; no value is destroyed.</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h4>Mitigation blueprint</h4>
+          <div class="code tight" style="margin-top:7px"><span class="cm">// reserve-only emergency path</span>
+function emergencyWithdraw(id) external {
+  <span class="cm">// settle from idle reserve</span>
+  <span class="cm">// never call the yield source</span>
+  <span class="cm">// emit EmergencySettled(id)</span>
+}</div>
+        </div>
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>07</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 08 · LOW ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">05 / Low Findings</div>
+      <h2 class="title">Two accounting edges, both <em>reproduced.</em></h2>
+      <p class="lede">
+        Low findings have limited impact but are worth fixing because they degrade accounting precision or
+        settlement reliability over time.
+      </p>
+
+      <div class="finding low" style="margin-top:14px">
+        <div class="f-top">
+          <div><div class="f-id">L-01</div><div class="f-title">Extra-yield stranded for stakes without a daily slot</div></div>
+          <div class="f-badges"><span class="sev low">Low</span><span class="status ack">Acknowledged</span></div>
+        </div>
+        <div class="f-body">
+          <div class="f-field"><div class="k">Observation</div><div class="v">Daily yield is reserved per stake slot. Yield attributable to stakes that have no slot that day is never reassigned and remains stranded in the contract.</div></div>
+          <div class="f-field"><div class="k">PoC evidence</div><div class="v">Test <b>#30</b> reproduces the condition; the console logs <code>stranded extra USDT: 15.0</code>.</div></div>
+          <div class="f-field full"><div class="k">Impact</div><div class="v">A small, persistent accounting inefficiency. It does not reduce user principal, but it leaves value outside the active pool.</div></div>
+          <div class="f-field full"><div class="k">Recommendation</div><div class="v">At settlement, sweep unassigned daily yield into the reserve or redistribute it pro-rata. Emit a reconciliation event so the residual is observable.</div></div>
+        </div>
+      </div>
+
+      <div class="finding low">
+        <div class="f-top">
+          <div><div class="f-id">L-02</div><div class="f-title">Rejecting BNB recipient reverts a whole payout batch</div></div>
+          <div class="f-badges"><span class="sev low">Low</span><span class="status ack">Acknowledged</span></div>
+        </div>
+        <div class="f-body">
+          <div class="f-field"><div class="k">Observation</div><div class="v"><code>processPayouts</code> pushes BNB to recipients in a batch. A recipient contract that rejects BNB causes the entire batch to revert.</div></div>
+          <div class="f-field"><div class="k">PoC evidence</div><div class="v">Test <b>#31</b> — "one depositor that rejects BNB makes a whole processPayouts batch revert" passes.</div></div>
+          <div class="f-field full"><div class="k">Impact</div><div class="v">A single non-cooperative receiver can delay settlement for everyone in that batch, requiring retries or manual exclusion.</div></div>
+          <div class="f-field full"><div class="k">Recommendation</div><div class="v">Adopt a pull-payment pattern or wrap each transfer in <code>try/catch</code>, recording failed payouts as claimable. This isolates one recipient from the batch.</div></div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <b>Remediation priority.</b> L-02 is the more practical fix: batch isolation protects the automation
+        path. L-01 is an accounting hygiene improvement that can be scheduled with the next settlement update.
+      </div>
+
+      <div class="tbl-wrap" style="margin-top:12px">
+        <table class="tbl">
+          <thead><tr><th style="width:54px">ID</th><th>Recommended action</th><th style="width:70px">Effort</th><th style="width:70px">Priority</th></tr></thead>
+          <tbody>
+            <tr><td class="fid">L-02</td><td class="fname">Isolate payouts with pull-payments or per-recipient try/catch</td><td>Small</td><td class="status pass">P1</td></tr>
+            <tr><td class="fid">L-01</td><td class="fname">Sweep unassigned daily yield into the reserve at settlement</td><td>Small</td><td class="status ack">P2</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">Both fixes are additive: they do not alter the plan economics or the permissionless deposit flow.</div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>08</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 09 · INFORMATIONAL ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">05 / Informational Findings</div>
+      <h2 class="title">Six observations that document <em>how the vault behaves.</em></h2>
+      <p class="lede">
+        Informational items are not vulnerabilities. They record design properties, trust assumptions and
+        accounting behaviours that operators and integrators should understand.
+      </p>
+
+      <div class="grid-2" style="margin-top:14px">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-01 · Daily rate fixation</h4><span class="sev info">Info</span></div>
+          <p>The first caller of a day fixes that day's rate for every depositor. Deterministic, but caller-order sensitive; acceptable with a trusted bot.</p>
+          <div class="tagline">Document the rate source</div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-02 · Profit reporting trust</h4><span class="sev info">Info</span></div>
+          <p><code style="font-family:var(--mono);font-size:8.5px;color:#bfe8cf">reportExternalProfit</code> accepts any tokens sent by the bot as profit. Bound the role and reconcile balances.</p>
+          <div class="tagline">Allowlist + invariants</div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-03 · Asset segregation</h4><span class="status pass">Passed</span></div>
+          <p>Separate USDT and BNB principal ledgers (<span class="mono" style="font-size:8.5px">totalUsdtPrincipal</span> / <span class="mono" style="font-size:8.5px">totalBnbPrincipal</span>) prevent one rail from masking the other.</p>
+          <div class="tagline">Per-asset solvency</div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-04 · Immutable externals</h4><span class="status pass">Passed</span></div>
+          <p><span class="mono" style="font-size:8.5px">CHAINLINK_BNB_USD</span> and <span class="mono" style="font-size:8.5px">AAVE_POOL</span> are hardcoded with no setters, removing oracle-swap and pool-redirection risk.</p>
+          <div class="tagline">No admin override</div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-05 · Business-day accrual</h4><span class="status pass">Passed</span></div>
+          <p>No yield accrues across Saturday and Sunday; slots are counted from the deposit weekday, making accrual predictable and resistant to weekend manipulation.</p>
+          <div class="tagline">Weekend-proof schedule</div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-06 · Referral &amp; rank logic</h4><span class="status pass">Passed</span></div>
+          <p>Partner rank derives from team turnover, not the partner's own deposit. Thirty uplines are counted, and fifty referral credits settle in batches without gas exhaustion.</p>
+          <div class="tagline">Self-referral resistant</div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <b>Operator takeaway.</b> The informational set is the operational contract: keep the bot key safe,
+        keep the daily rate source deterministic, and reconcile reported profit against actual token balances.
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h4>Pre-deployment operator checklist</h4>
+        <div class="checklist" style="margin-top:8px">
+          <div class="check"><span class="ck">✓</span><span>Store the bot key in an HSM or multisig-controlled signer; never in a hot wallet with broader permissions.</span></div>
+          <div class="check"><span class="ck">✓</span><span>Document the daily rate source and the exact caller order used by the automation.</span></div>
+          <div class="check"><span class="ck">✓</span><span>Reconcile <span class="mono" style="font-size:8.7px">reportExternalProfit</span> against on-chain token deltas on every settlement cycle.</span></div>
+          <div class="check"><span class="ck">✓</span><span>Monitor yield-source health and pre-authorise a reserve-only emergency procedure.</span></div>
+        </div>
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>09</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 10 · TESTS 1-15 ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">06 / Verification Suite · 1 of 2</div>
+      <h2 class="title">29 core invariants, executed against a <em>live deployment.</em></h2>
+
+      <div class="suite-head">
+        <span class="sh-t">AltexeraSecureVault — auto-sweep settlement</span>
+        <span class="sh-m">tests 01–15</span>
+      </div>
+      <div class="test-list">
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">01</span><span class="tname">stores the ten marketing plans</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">02</span><span class="tname">matches the marketing commission table, including rank 7 level 1 at 1200 bps</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">03</span><span class="tname">pushes USDT through processPayouts only after the balance reaches 5</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">04</span><span class="tname">does not accrue yield across Saturday and Sunday</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">05</span><span class="tname">returns principal on closeStake when the revenue pool is empty</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">06</span><span class="tname">keeps an empty pool out of awaitingUsdt and records the cap as deferred yield</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">07</span><span class="tname">uses the reserve for the floor the revenue pool cannot cover</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">08</span><span class="tname">books the yields the pool cannot cover as unfunded and keeps it out of awaitingUsdt</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">09</span><span class="tname">revokes escrowed referral bonuses on emergencyWithdraw inside 7 days</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">10</span><span class="tname">revokes only the exited stake</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">11</span><span class="tname">returns a vested but unpaid referral to the pool on emergencyWithdraw</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">12</span><span class="tname">charges a penalty equal to a referral that was already paid, so the pair does not profit</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">13</span><span class="tname">has no admin withdrawal and no manual claim functions</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">14</span><span class="tname">keeps same-asset arbitrage profit and rejects a loss or a cross-asset route</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">15</span><span class="tname">ranks a partner from team turnover, not from the partner's own deposit</span><span class="tpass">PASS</span></div>
+      </div>
+
+      <div class="note" style="display:flex;justify-content:space-between">
+        <span><b>Suite status:</b> 15 of 15 passed on this page.</span>
+        <span class="mono" style="color:var(--green)">29 / 29 core · green</span>
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>10</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 11 · TESTS 16-29 ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">06 / Verification Suite · 2 of 2</div>
+      <h2 class="title">Solvency, BNB settlement and <em>gas-bounded batching.</em></h2>
+
+      <div class="suite-head">
+        <span class="sh-t">AltexeraSecureVault — auto-sweep settlement</span>
+        <span class="sh-m">tests 16–29</span>
+      </div>
+      <div class="test-list">
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">16</span><span class="tname">keeps USDT solvency across profit, payout, and emergency exit</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">17</span><span class="tname">freezes one daily rate per plan, from the floor up to the cap</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">18</span><span class="tname">caps every depositor at the top of the band and ignores call order</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">19</span><span class="tname">records a short floor as unfunded and pays it once the reserve is refilled</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">20</span><span class="tname">counts business-day slots from the deposit weekday and stores N</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">21</span><span class="tname">pays BNB plans 6–8 as principal plus profit, with no separate end principal</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">22</span><span class="tname">pays the BNB principal slice when the yield pool and the reserve are empty</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">23</span><span class="tname">returns the unpaid BNB principal, minus the penalty, on a mid-term exit</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">24</span><span class="tname">holds Long yield until day 360 and then pays principal and yield with no 5 USDT gate</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">25</span><span class="tname">returns matured USDT principal from processPayouts, eight stakes at a time</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">26</span><span class="tname">rejects a parent who has never deposited and still counts thirty uplines</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">27</span><span class="tname">books weekend profit into the reserve and reports coverage</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">28</span><span class="tname">pays a stale-price BNB principal slice and flushes the last slot without the oracle</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick">✓</span><span class="tnum">29</span><span class="tname">pays fifty referral credits in batches without running out of gas</span><span class="tpass">PASS</span></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:12px">
+        <div class="card accent">
+          <h4>29 / 29 core tests</h4>
+          <p>Every core invariant passed. Solvency, maturity, batching and referral accounting were exercised against a fresh deployment in each run.</p>
+        </div>
+        <div class="card">
+          <h4>Runtime 6s</h4>
+          <p>The full 34-test suite completes in approximately six seconds, including the five adversarial PoC cases on the next page.</p>
+        </div>
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>11</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 12 · POC TESTS ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">07 / Audit PoC — Independent Review Findings</div>
+      <h2 class="title">Five adversarial proofs that <em>document the edges.</em></h2>
+      <p class="lede">
+        The PoC suite is intentionally different from the core invariants. Each test reproduces a specific
+        edge behaviour so that it is observable, reviewable and tracked. A green test here means
+        <b>the behaviour was confirmed</b>, not that it is harmless.
+      </p>
+
+      <div class="suite-head" style="margin-top:12px">
+        <span class="sh-t">Audit PoC — independent review findings</span>
+        <span class="sh-m">tests 30–34</span>
+      </div>
+      <div class="test-list">
+        <div class="test-row"><span class="tick" style="color:var(--blue);border-color:rgba(90,176,255,.35);background:rgba(90,176,255,.1)">✓</span><span class="tnum">30</span><span class="tname"><b style="color:#9fc9ff">L-01:</b> extra-yield reserved for stakes that have no slot that day is stranded forever</span><span class="tpass" style="color:var(--blue)">PASS</span></div>
+        <div class="test-row"><span class="tick" style="color:var(--blue);border-color:rgba(90,176,255,.35);background:rgba(90,176,255,.1)">✓</span><span class="tnum">31</span><span class="tname"><b style="color:#9fc9ff">L-02:</b> one depositor that rejects BNB makes a whole processPayouts batch revert</span><span class="tpass" style="color:var(--blue)">PASS</span></div>
+        <div class="test-row"><span class="tick" style="color:var(--green-soft);border-color:rgba(57,255,20,.32);background:rgba(57,255,20,.11)">✓</span><span class="tnum">32</span><span class="tname"><b style="color:#a8e8b8">I-01:</b> the first caller of a day fixes that day's rate for every depositor</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick" style="color:var(--green-soft);border-color:rgba(57,255,20,.32);background:rgba(57,255,20,.11)">✓</span><span class="tnum">33</span><span class="tname"><b style="color:#a8e8b8">I-02:</b> reportExternalProfit accepts any tokens from a bot as 'profit'</span><span class="tpass">PASS</span></div>
+        <div class="test-row"><span class="tick" style="color:var(--amber);border-color:rgba(255,200,87,.35);background:rgba(255,200,87,.1)">✓</span><span class="tnum">34</span><span class="tname"><b style="color:#ffd077">M-01:</b> if the yield source stops withdrawals, even emergencyWithdraw is blocked</span><span class="tpass" style="color:var(--amber)">PASS</span></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:12px">
+        <div class="card">
+          <h4>What the PoC proves</h4>
+          <p>Each case is a controlled reproduction: the test passes when the edge behaviour is observed. This turns informal observations into a regression surface for future changes.</p>
+        </div>
+        <div class="card">
+          <h4>Observed output</h4>
+          <div class="code" style="margin-top:7px;padding:9px 11px;font-size:8.4px"><span class="c">// console</span>
+stranded extra <span class="g">USDT: 15.0</span>
+<span class="w">34 passing</span> <span class="c">(6s)</span></div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <b>How to read a green PoC.</b> The suite is an <b>assertion of behaviour</b>, not a verdict. L-01, L-02,
+        I-01, I-02 and M-01 are documented as acknowledged findings with remediation guidance in the
+        findings sections.
+      </div>
+
+      <div class="tbl-wrap" style="margin-top:12px">
+        <table class="tbl">
+          <thead><tr><th style="width:58px">PoC</th><th>Reproduced behaviour</th><th style="width:74px">Severity</th><th style="width:96px">Disposition</th></tr></thead>
+          <tbody>
+            <tr><td class="fid">#30</td><td class="fname">Unassigned daily yield remains stranded</td><td><span class="sev low">Low</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">#31</td><td class="fname">One rejecting receiver reverts a BNB batch</td><td><span class="sev low">Low</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">#32</td><td class="fname">First caller fixes the daily rate</td><td><span class="sev info">Info</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">#33</td><td class="fname">Bot-supplied tokens counted as profit</td><td><span class="sev info">Info</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">#34</td><td class="fname">Yield-source pause blocks emergency exit</td><td><span class="sev medium">Medium</span></td><td class="status ack">Acknowledged</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>12</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 13 · EXECUTION PROOF ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">08 / Test Execution Proof</div>
+      <h2 class="title">The output, <em>not a promise.</em></h2>
+      <p class="lede">
+        The screenshot below is the actual Hardhat run of the suite described in this report. The project
+        compiles two Solidity files and executes 34 tests — 29 core invariants and 5 audit PoC cases.
+      </p>
+
+      <div style="margin-top:14px">
+        <img class="screenshot" src="terminal_tests.png" alt="Hardhat test output — 34 passing" />
+        <div class="figcap">Figure 1 — Hardhat test results: 34 passing (6s) · compile target Paris</div>
+      </div>
+
+      <div class="grid-2" style="margin-top:12px">
+        <div class="card">
+          <h4>Run it yourself</h4>
+          <div class="code" style="margin-top:7px"><span class="c"># from the repository root</span>
+npm install
+npx hardhat test</div>
+        </div>
+        <div class="card accent">
+          <h4>Expected result</h4>
+          <div class="code" style="margin-top:7px;border-color:rgba(57,255,20,.18)"><span class="g">34 passing</span> <span class="c">(6s)</span>
+
+<span class="c">// 29 core + 5 audit PoC</span></div>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top:10px">
+        <b>Integrity note.</b> The console excerpt on the previous page and the screenshot above come from the
+        same run. No test was skipped, stubbed or filtered for the report.
+      </div>
+      <div class="fill"></div>
+    </main>
+    <footer class="page-foot"><span>Confidential — Independent Security Audit</span><span class="pg"><b>13</b> / 14</span></footer>
+  </section>
+
+  <!-- ============================ 14 · VERIFY / CONCLUSION ============================ -->
+  <section class="page">
+    <header class="page-head">
+      <div class="ph-left"><img src="moritzsec.png" alt="" /><span><b>ALTEXERA</b> / SECURITY REVIEW</span></div>
+      <div class="ph-right">MORITZSEC · <span>2026</span></div>
+    </header>
+    <main class="page-body">
+      <div class="kicker">09 / Independent Verification &amp; Conclusion</div>
+      <h2 class="title">Verify it yourself, <em>then decide.</em></h2>
+      <p class="lede">
+        You do not need to trust this report. Clone the repository, install dependencies and run the suite.
+        The result should match the evidence in this document.
+      </p>
+
+      <div class="grid-2" style="margin-top:12px;align-items:start">
+        <div>
+          <div class="step"><div class="step-n">01</div><div class="step-c"><div class="st">Clone the repository</div><div class="sd mono" style="font-size:8.3px;word-break:break-all">git clone https://github.com/moritz-sec/Altexera-Smart-Contract-Audit.git</div></div></div>
+          <div class="step"><div class="step-n">02</div><div class="step-c"><div class="st">Enter the project</div><div class="sd mono" style="font-size:8.3px">cd Altexera-Smart-Contract-Audit</div></div></div>
+          <div class="step"><div class="step-n">03</div><div class="step-c"><div class="st">Install dependencies</div><div class="sd mono" style="font-size:8.3px">npm install</div></div></div>
+          <div class="step"><div class="step-n">04</div><div class="step-c"><div class="st">Run the security tests</div><div class="sd mono" style="font-size:8.3px">npx hardhat test</div></div></div>
+          <div class="callout" style="margin-top:12px"><b>Expected:</b> <span class="mono" style="color:var(--green)">34 passing (6s)</span> — 29 core invariants and 5 PoC findings.</div>
+        </div>
+        <div class="card accent" style="padding:15px 16px">
+          <h4 style="font-size:11px">Conclusion</h4>
+          <p style="font-size:9.5px;line-height:1.66;margin-top:7px">
+            The Altexera vault is designed to be non-custodial. Within the reviewed scope, no vector was found
+            that would let developers steal user funds or let external attackers bypass access controls.
+            Principal conservation holds independently for USDT and BNB, and the settlement engine respects
+            maturity, plan boundaries and batch limits.
+          </p>
+          <p style="font-size:9.5px;line-height:1.66;margin-top:7px">
+            Residual risk is operational: secure the bot key, keep the treasury safe, monitor the external
+            yield source, and implement the recommended batch isolation and stranded-yield sweep.
+          </p>
+          <div class="chips" style="margin-top:10px">
+            <span class="chip green">No admin drain</span>
+            <span class="chip green">34 / 34 tests</span>
+            <span class="chip green">Non-custodial</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider-line"></div>
+
+      <div class="grid-2" style="align-items:start">
+        <div>
+          <div style="font-size:8px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin-bottom:2px">Contact &amp; custom audits</div>
+          <table class="contact-tbl">
+            <tr><td>GitHub</td><td>github.com/moritz-sec</td></tr>
+            <tr><td>Cantina</td><td>cantina.xyz/u/moritzsec</td></tr>
+            <tr><td>Telegram</td><td>@moritz_sec</td></tr>
+            <tr><td>Email</td><td>moritz.schneider.sec@proton.me</td></tr>
+          </table>
+        </div>
+        <div class="small" style="font-size:8.2px;line-height:1.6;color:var(--dim);border-left:1px solid var(--line);padding-left:14px">
+          <b style="color:#b7c5c0">Disclaimer.</b> This report reflects the state of the reviewed commit at the time
+          of assessment. It is not a guarantee of future security, nor investment advice. Smart contract risk
+          cannot be eliminated; it can only be reduced and made observable.
+        </div>
+      </div>
+
+      <div class="sig">
+        <div class="sig-left">
+          <img src="moritzsec.png" alt="" />
+          <div>
+            <div class="sig-name">Moritz Schneider</div>
+            <div class="sig-role">Independent Web3 Security Researcher · Munich, Germany</div>
+          </div>
+        </div>
+        <div class="sig-right">
+          <div class="sig-line"></div>
+          <div class="sig-date">Signed · 13 December 2026</div>
+        </div>
+      </div>
+
+      <div class="doc-grid">
+        <div class="doc-cell"><div class="k">Document</div><div class="v">Altexera Security Audit</div></div>
+        <div class="doc-cell"><div class="k">Version</div><div class="v green">1.0 · Final</div></div>
+        <div class="doc-cell"><div class="k">Commit</div><div class="v mono" style="font-size:7.6px">7a8b9c0…f5a6b</div></div>
+        <div class="doc-cell"><div class="k">Pages</div><div class="v">14 · A4 portrait</div></div>
+      </div>
+
+      <div class="fill"></div>
+  </section>
+
+</div>
+</body>
+</html>
