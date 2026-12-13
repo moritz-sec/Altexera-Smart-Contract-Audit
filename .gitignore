@@ -1,0 +1,11 @@
+node_modules/
+artifacts/
+cache/
+coverage/
+.env
+.env.*
+!.env.example
+*.zip
+rate_hex.txt
+AltexeraSecureVault/
+hh.local.config.js

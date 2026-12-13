@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Altexera Secure Vault — Smart Contract Security Audit Report</title>
+<meta name="description" content="Independent security audit of the Altexera Secure Vault smart contract (Solidity 0.8.24, BSC). 34/34 Hardhat tests passed. Non-custodial design, no admin drain, verified yield mechanics.">
+<meta name="keywords" content="Altexera, smart contract audit, Web3 security, BSC, Solidity, DeFi, non-custodial, Hardhat">
+<meta name="author" content="Moritz Schneider">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Altexera Secure Vault — Smart Contract Security Audit">
+<meta property="og:description" content="Independent security review. 34/34 tests passed. Non-custodial design with verified yield mechanics. View the full interactive report.">
+<meta property="og:image" content="audit_report_full.png">
+<meta property="og:url" content="https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Altexera Secure Vault — Audit Proof">
+<meta name="twitter:description" content="34/34 Hardhat tests passed. Non-custodial. Verified yield mechanics.">
+<meta name="twitter:image" content="audit_report_full.png">
+<meta name="theme-color" content="#05080a">
+<link rel="image_src" href="audit_report_full.png">
+<link rel="icon" type="image/png" href="altexera.png">
+<style>
+:root{
+  --bg:#05080a; --panel:#0b1114; --panel2:#0f171b; --line:#1c2a2f;
+  --green:#3dff7a; --green-d:#1f8f46; --orange:#ff7a00; --amber:#ffb020;
+  --red:#ff4d5e; --blue:#4da3ff; --text:#eef3f2; --muted:#8fa3a6;
+  --sans:'Montserrat','Inter','DejaVu Sans',sans-serif;
+  --mono:'Share Tech Mono','JetBrains Mono','DejaVu Sans Mono',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#020405;color:var(--text);font-family:var(--sans);padding:40px;display:flex;justify-content:center}
+.sheet{width:1400px;background:
+  radial-gradient(900px 400px at 85% -5%,rgba(61,255,122,.10),transparent 60%),
+  radial-gradient(700px 400px at 0% 0%,rgba(255,122,0,.10),transparent 60%),
+  var(--bg);
+  border:1px solid var(--line);border-radius:20px;padding:48px;position:relative;overflow:hidden}
+.sheet::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:44px 44px;pointer-events:none;mask-image:linear-gradient(#000,transparent 70%)}
+.sheet>*{position:relative}
+section{margin-bottom:36px}
+.label{font-family:var(--mono);font-size:13px;letter-spacing:3px;color:var(--green);text-transform:uppercase;margin-bottom:16px;display:flex;align-items:center;gap:12px}
+.label::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,var(--line),transparent)}
+
+/* header */
+.header{display:flex;align-items:center;justify-content:space-between;gap:30px;padding-bottom:32px;border-bottom:1px solid var(--line);margin-bottom:36px}
+.brand{display:flex;align-items:center;gap:16px;width:300px}
+.brand img{width:68px;height:68px;object-fit:contain;background:#fff;border-radius:16px;padding:6px}
+.brand b{display:block;font-size:20px;font-weight:800;letter-spacing:3px;color:var(--orange)}
+.brand span{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.title{text-align:center;flex:1}
+.title h1{font-size:40px;font-weight:900;letter-spacing:1px;line-height:1.1}
+.title h1 em{font-style:normal;color:var(--green)}
+.title p{margin-top:10px;font-family:var(--mono);font-size:14px;letter-spacing:4px;color:var(--muted)}
+.auditor{display:flex;align-items:center;gap:14px;width:300px;justify-content:flex-end;text-align:right}
+.auditor img{width:60px;height:60px;border-radius:14px;border:2px solid var(--green);background:#000}
+.auditor b{display:block;font-size:16px;font-weight:800}
+.auditor span{font-family:var(--mono);font-size:12px;color:var(--green)}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 24px}
+.stat .n{font-size:38px;font-weight:900;line-height:1}
+.stat .t{margin-top:10px;font-size:13px;font-weight:700;letter-spacing:.5px}
+.stat .d{margin-top:4px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.n.g{color:var(--green)}.n.a{color:var(--amber)}.n.b{color:var(--blue)}.n.o{color:var(--orange)}
+
+/* two cols */
+.cols{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px}
+.card h3{font-size:20px;font-weight:800;margin-bottom:22px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.step{display:flex;gap:16px;margin-bottom:16px}
+.step .num{flex:none;width:30px;height:30px;border-radius:9px;background:rgba(61,255,122,.12);border:1px solid var(--green-d);color:var(--green);font-weight:800;font-size:14px;display:grid;place-items:center}
+.step b{display:block;font-size:15px;font-weight:700;margin-bottom:3px}
+.step span{font-family:var(--mono);font-size:12.5px;color:var(--muted);line-height:1.45}
+.props{display:flex;flex-direction:column;gap:10px}
+.prop{display:flex;align-items:center;gap:14px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 16px}
+.prop i{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--green);color:var(--green);display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:800}
+.prop b{display:block;font-size:14px;font-weight:800}
+.prop span{font-family:var(--mono);font-size:12px;color:var(--muted)}
+
+/* findings */
+table{width:100%;border-collapse:separate;border-spacing:0 8px}
+th{font-family:var(--mono);font-size:12px;letter-spacing:2px;color:var(--muted);text-align:left;font-weight:400;padding:0 16px 4px}
+td{background:var(--panel);padding:15px 16px;font-size:14px;vertical-align:middle;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+td:first-child{border-left:1px solid var(--line);border-radius:12px 0 0 12px;width:90px}
+td:last-child{border-right:1px solid var(--line);border-radius:0 12px 12px 0;width:170px}
+td.desc{font-family:var(--mono);font-size:13px;color:#c9d6d6;line-height:1.45}
+.sev{display:inline-block;padding:5px 12px;border-radius:8px;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:1px}
+.sev.m{background:rgba(255,77,94,.14);color:var(--red);border:1px solid rgba(255,77,94,.5)}
+.sev.l{background:rgba(255,176,32,.12);color:var(--amber);border:1px solid rgba(255,176,32,.5)}
+.sev.i{background:rgba(77,163,255,.12);color:var(--blue);border:1px solid rgba(77,163,255,.5)}
+.sev.d{background:rgba(255,122,0,.14);color:var(--orange);border:1px solid rgba(255,122,0,.55)}
+.tag{font-family:var(--mono);font-size:12px;color:var(--green)}
+.id{font-weight:800}
+
+/* terminal */
+.term{background:#000;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 0 60px rgba(61,255,122,.08)}
+.term .bar{display:flex;gap:8px;margin-bottom:14px;align-items:center}
+.term .bar i{width:12px;height:12px;border-radius:50%;background:#ff5f56}
+.term .bar i:nth-child(2){background:#ffbd2e}.term .bar i:nth-child(3){background:#27c93f}
+.term .bar span{margin-left:12px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.term img{width:100%;display:block;border-radius:8px}
+
+/* footer */
+.footer{display:flex;justify-content:space-between;align-items:center;gap:30px;padding-top:28px;border-top:1px solid var(--line)}
+.badge{display:flex;align-items:center;gap:16px;background:var(--green);color:#03140a;border-radius:14px;padding:16px 26px;font-weight:900;font-size:24px;box-shadow:0 0 30px rgba(61,255,122,.35)}
+.badge i{width:30px;height:30px;border-radius:50%;border:3px solid #03140a;display:grid;place-items:center;font-style:normal;font-size:16px}
+.foot-mid b{display:block;font-size:19px;font-weight:900;color:var(--green)}
+.foot-mid span{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.foot-r{text-align:right;font-family:var(--mono);font-size:12px;color:#7d9194;line-height:1.7}
+.foot-r a{color:var(--green);text-decoration:none}
+.note{margin-top:18px;font-family:var(--mono);font-size:11.5px;color:#6f8386;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="sheet" id="sheet">
+
+<div class="header" id="s-header">
+  <div class="brand"><img src="altexera.png" alt="Altexera"><div><b>ALTEXERA</b><span>Secure Vault</span></div></div>
+  <div class="title">
+    <h1>ALTEXERA <em>SECURE VAULT</em></h1>
+    <p>SMART CONTRACT SECURITY AUDIT REPORT</p>
+  </div>
+  <div class="auditor"><div><b>Moritz Schneider</b><span>Independent Auditor</span></div><img src="moritzsec.png" alt="Moritz Schneider"></div>
+</div>
+
+<section id="s-stats">
+  <div class="stats">
+    <div class="stat"><div class="n g">34</div><div class="t">TESTS PASSING</div><div class="d">29 behaviour · 5 finding PoCs</div></div>
+    <div class="stat"><div class="n a">2</div><div class="t">MEDIUM FINDINGS</div><div class="d">M-01 · M-02</div></div>
+    <div class="stat"><div class="n o">3</div><div class="t">LOW FINDINGS</div><div class="d">L-01 · L-02 · L-03</div></div>
+    <div class="stat"><div class="n b">5</div><div class="t">INFORMATIONAL</div><div class="d">I-01 … I-05 · 1 fixed</div></div>
+  </div>
+</section>
+
+<section id="s-overview">
+  <div class="label">01 · Architecture overview</div>
+  <div class="cols">
+    <div class="card">
+      <h3>AltexeraSecureVault — how settlement works</h3>
+      <div class="step"><div class="num">1</div><div><b>Join network and deposit USDT or BNB</b><span>20% liquid buffer in vault • 80% to yield source (Aave-style)</span></div></div>
+      <div class="step"><div class="num">2</div><div><b>Bot posts revenue only</b><span>same-asset arbitrage via Relay • reportExternalProfit in</span></div></div>
+      <div class="step"><div class="num">3</div><div><b>Daily business-day slots Mon–Fri</b><span>floor from pool then reserve • above floor from free pool only</span></div></div>
+      <div class="step"><div class="num">4</div><div><b>processPayouts settles due slots</b><span>principal from buffer + yield source • yield from revenue pool</span></div></div>
+      <div class="step"><div class="num">5</div><div><b>Maturity returns principal even if pool empty</b><span>unfunded yield deferred • does not block principal</span></div></div>
+      <div class="step"><div class="num">6</div><div><b>emergencyWithdraw early exit</b><span>penalty at least 2% • referral escrow rules apply</span></div></div>
+      <div class="step"><div class="num">7</div><div><b>No owner and no admin drain</b><span>botManager only setBot / setJurisdiction</span></div></div>
+      <div class="step" style="margin-bottom:0"><div class="num">8</div><div><b>Non-custodial vs operator</b><span>exits on-chain • depends on yield-source liquidity for 80%</span></div></div>
+    </div>
+    <div class="card">
+      <h3>Verified properties</h3>
+      <div class="props">
+        <div class="prop"><i>✓</i><div><b>Non-custodial settlement</b><span>No admin withdrawal path</span></div></div>
+        <div class="prop"><i>✓</i><div><b>20% buffer • 80% yield source</b><span>Aave-style supply on deposit</span></div></div>
+        <div class="prop"><i>✓</i><div><b>Same-asset arbitrage only</b><span>Loss and cross-asset routes revert</span></div></div>
+        <div class="prop"><i>✓</i><div><b>Revenue-funded yield</b><span>Band floor then free pool</span></div></div>
+        <div class="prop"><i>✓</i><div><b>Principal if pool empty</b><span>closeStake still returns principal</span></div></div>
+        <div class="prop"><i>✓</i><div><b>Referrals from revenue</b><span>Escrow ~7 days • not from principal</span></div></div>
+        <div class="prop"><i>✓</i><div><b>Emergency exit rules</b><span>Penalty and referral clawback</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="s-findings">
+  <div class="label">02 · Findings</div>
+  <table>
+    <tr><th>ID</th><th>SEVERITY</th><th>DESCRIPTION</th><th>STATUS</th></tr>
+    <tr><td class="id">D-01</td><td><span class="sev d">DEPLOYMENT</span></td><td class="desc">Non-custodial guarantees depend on addresses passed at deployment and linked libraries.</td><td class="tag">Open · verify on BscScan</td></tr>
+    <tr><td class="id">M-01</td><td><span class="sev m">MEDIUM</span></td><td class="desc">If the yield source stops withdrawals, even emergencyWithdraw is blocked.</td><td class="tag">PoC reproduced</td></tr>
+    <tr><td class="id">M-02</td><td><span class="sev m">MEDIUM</span></td><td class="desc">Early exit penalty can reach ~55% of the principal.</td><td class="tag">Covered by test</td></tr>
+    <tr><td class="id">L-01</td><td><span class="sev l">LOW</span></td><td class="desc">Extra yield reserved for stakes that have no slot that day is stranded forever.</td><td class="tag">PoC reproduced</td></tr>
+    <tr><td class="id">L-02</td><td><span class="sev l">LOW</span></td><td class="desc">One depositor that rejects BNB makes a whole processPayouts batch revert.</td><td class="tag">PoC reproduced</td></tr>
+    <tr><td class="id">L-03</td><td><span class="sev l">LOW</span></td><td class="desc">Aave accrued interest is not accounted for and remains locked.</td><td class="tag">Open</td></tr>
+    <tr><td class="id">I-01</td><td><span class="sev i">INFO</span></td><td class="desc">The first caller of a day fixes that day's rate for every depositor.</td><td class="tag">PoC reproduced</td></tr>
+    <tr><td class="id">I-02</td><td><span class="sev i">INFO</span></td><td class="desc">reportExternalProfit accepts any tokens from a bot as “profit”.</td><td class="tag">PoC reproduced</td></tr>
+    <tr><td class="id">I-03</td><td><span class="sev i">INFO</span></td><td class="desc">Previous documentation did not match the code. (Fixed)</td><td class="tag">Fixed</td></tr>
+    <tr><td class="id">I-04</td><td><span class="sev i">INFO</span></td><td class="desc">Unbounded loops over a user's stakes.</td><td class="tag">Open</td></tr>
+    <tr><td class="id">I-05</td><td><span class="sev i">INFO</span></td><td class="desc">botManager can block new deposits for an address, breaking the referral chain.</td><td class="tag">Open</td></tr>
+  </table>
+</section>
+
+<section id="s-terminal">
+  <div class="label">03 · Proof of work — terminal execution</div>
+  <div class="term">
+    <div class="bar"><i></i><i></i><i></i><span>npx hardhat test · altexera-vault@1.0.0</span></div>
+    <img src="terminal.png" alt="Hardhat test output">
+  </div>
+</section>
+
+<div class="footer" id="s-footer">
+  <div style="display:flex;align-items:center;gap:26px">
+    <div class="badge"><i>✓</i>34 passing (6s)</div>
+    <div class="foot-mid"><b>34 / 34 TESTS PASSING</b><span>HARDHAT • 29 BEHAVIOUR TESTS + 5 FINDING PoCs</span></div>
+  </div>
+  <div class="foot-r">
+    Repository:<br>
+    <a href="https://github.com/moritz-sec/Altexera-Smart-Contract-Audit">github.com/moritz-sec/Altexera-Smart-Contract-Audit</a><br>
+    Auditor: Moritz Schneider • Compiler: Solidity 0.8.24
+  </div>
+</div>
+<p class="note">Passing tests show that the described behaviours and the listed findings are reproducible. They do not prove the absence of other vulnerabilities. This report is not investment advice.</p>
+
+</div>
+</body>
+</html>
