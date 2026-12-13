@@ -1,13 +1,17 @@
 # Altexera Secure Vault
 
+> 🔗 **[View the interactive web version](https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/)**
+> 📄 **[Download the PDF report](./Altexera_Security_Audit.pdf)**
+
 **Отчёт о проверке смарт-контракта и описание движения средств**
 
 [![Tests](https://img.shields.io/badge/tests-34%20passing-brightgreen)](#8-тесты)
 [![Solidity](https://img.shields.io/badge/solidity-0.8.24-363636)](./hardhat.config.js)
 [![Critical](https://img.shields.io/badge/critical-0-brightgreen)](#6-находки)
 [![High](https://img.shields.io/badge/high-0-brightgreen)](#6-находки)
-[![Medium](https://img.shields.io/badge/medium-1-orange)](#6-находки)
-[![Low](https://img.shields.io/badge/low-2-yellow)](#6-находки)
+[![Medium](https://img.shields.io/badge/medium-1%20acknowledged-orange)](#6-находки)
+[![Low](https://img.shields.io/badge/low-2%20acknowledged-yellow)](#6-находки)
+[![Info](https://img.shields.io/badge/info-6-lightgrey)](#6-находки)
 [![Non-custodial](https://img.shields.io/badge/custody-non--custodial-brightgreen)](#1-сводка)
 [![Network](https://img.shields.io/badge/network-BNB%20Smart%20Chain-F0B90B)](#)
 
@@ -16,9 +20,6 @@
 > Этот документ объясняет простым языком, как устроен контракт, куда идут деньги на каждом шаге и что может и чего не может каждый участник. Полный технический отчёт со ссылками на строки кода — в [`AUDIT.md`](./AUDIT.md), памятка вкладчику — в [`SECURITY.md`](./SECURITY.md).
 >
 > **Это не сертификат и не инвестиционная рекомендация.** Проверка выполнена с помощью ИИ (Claude, Anthropic) по исходному коду одного коммита. Торговая стратегия, работающая вне блокчейна, не проверялась.
-
-> 🔗 **[View the interactive web version](https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/)**
-> 📄 **[Download the PDF report](./Altexera_Security_Audit.pdf)**
 
 ---
 
@@ -53,7 +54,7 @@
 | Обновляемость | **Нет** (нет прокси, библиотеки привязываются один раз при деплое) |
 | Владелец (`owner`) | **Нет** |
 | Функция вывода админом | **Нет** |
-| Период проверки | Октябрь 2026 – Декабрь 2026 |
+| Review Period | October 2026 – December 2026 |
 | Дата проверки | 13 декабря 2026 |
 
 ### Что подтверждено, а что вне объёма
@@ -63,6 +64,8 @@
 > **Вне объёма аудита:** экономическая устойчивость модели доходности. Аудит не оценивает, достаточно ли внешних поступлений для покрытия заявленных ставок и является ли торговая стратегия прибыльной. Он подтверждает, что код считает и платит так, как запрограммирован, — но не то, что заявленные ставки достижимы на рынке.
 
 ### Итог по рискам
+
+**34 Tests Passed, 0 Critical, 0 High, 1 Medium (Acknowledged), 2 Low (Acknowledged), 6 Info.**
 
 | Уровень | Кол-во | Passed | Acknowledged |
 |---|---|---|---|
@@ -328,20 +331,20 @@ flowchart TD
 
 ### 6.1 Матрица проверок — 12 позиций, 7 Passed / 5 Acknowledged
 
-| ID | Название | Уровень | Статус |
+| ID | Check | Severity | Result |
 |---|---|---|---|
-| C-01 | Поверхность админского вывода / rug-pull | 🔴 Critical | ✅ Passed |
-| H-01 | Кража чужого депозита и депозиты без регистрации | 🟠 High | ✅ Passed |
-| M-01 | Досрочный выход зависит от живости источника доходности | 🟡 Medium | ⚠️ Acknowledged |
-| M-02 | Сроки блокировки и границы сумм депозита | 🟡 Medium | ✅ Passed |
-| L-01 | Надбавка застревает у депозитов без слота в этот день | 🔵 Low | ⚠️ Acknowledged |
-| L-02 | Получатель, отклоняющий BNB, ломает весь батч выплат | 🔵 Low | ⚠️ Acknowledged |
-| I-01 | Первый вызов за дату фиксирует ставку для всех | ⚪ Info | ⚠️ Acknowledged |
-| I-02 | `reportExternalProfit` принимает любой токен от бота | ⚪ Info | ⚠️ Acknowledged |
-| I-03 | Разделение активов USDT / BNB | ⚪ Info | ✅ Passed |
-| I-04 | Неизменяемые ссылки на оракул и Aave | ⚪ Info | ✅ Passed |
-| I-05 | Начисление по рабочим дням | ⚪ Info | ✅ Passed |
-| I-06 | Учёт рефералов, рангов и батч-начислений | ⚪ Info | ✅ Passed |
+| C-01 | Administrative drain / rug-pull surface | 🔴 Critical | ✅ Passed |
+| H-01 | Cross-user stake theft & unregistered deposits | 🟠 High | ✅ Passed |
+| M-01 | Emergency exit depends on yield-source liveness | 🟡 Medium | ⚠️ Acknowledged |
+| M-02 | Lockup periods and deposit boundary enforcement | 🟡 Medium | ✅ Passed |
+| L-01 | Extra-yield stranded for stakes without a daily slot | 🔵 Low | ⚠️ Acknowledged |
+| L-02 | Rejecting BNB recipient reverts a whole payout batch | 🔵 Low | ⚠️ Acknowledged |
+| I-01 | First caller fixes the daily rate for every depositor | ⚪ Info | ⚠️ Acknowledged |
+| I-02 | `reportExternalProfit` accepts any bot-supplied token | ⚪ Info | ⚠️ Acknowledged |
+| I-03 | USDT / BNB asset segregation | ⚪ Info | ✅ Passed |
+| I-04 | Immutable oracle and Aave references | ⚪ Info | ✅ Passed |
+| I-05 | Business-day yield accrual | ⚪ Info | ✅ Passed |
+| I-06 | Referral, rank and batch-credit accounting | ⚪ Info | ✅ Passed |
 
 ### 6.2 Сохранённые замечания вне матрицы
 

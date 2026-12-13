@@ -12,12 +12,21 @@
 <meta property="og:site_name" content="MoritzSec" />
 <meta property="og:title" content="Altexera Secure Vault — Smart Contract Security Audit" />
 <meta property="og:description" content="Independent security review. 34/34 tests passed. Non-custodial design with verified yield mechanics. View the full interactive report." />
-<meta property="og:image" content="audit_report_full.png" />
+<meta property="og:locale" content="en_US" />
 <meta property="og:url" content="https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/" />
+<meta property="og:image" content="https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/audit_report_full.png" />
+<meta property="og:image:secure_url" content="https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/audit_report_full.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="2800" />
+<meta property="og:image:height" content="5448" />
+<meta property="og:image:alt" content="Altexera Secure Vault security audit dashboard — 34 tests passed" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Altexera Secure Vault — Audit Proof" />
 <meta name="twitter:description" content="34/34 Hardhat tests passed. Non-custodial. Verified yield mechanics." />
-<meta name="twitter:image" content="audit_report_full.png" />
+<meta name="twitter:url" content="https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/" />
+<meta name="twitter:image" content="https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/audit_report_full.png" />
+<meta name="twitter:image:alt" content="Altexera Secure Vault security audit dashboard — 34 tests passed" />
+<link rel="canonical" href="https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/" />
 <meta name="theme-color" content="#05080a" />
 <link rel="icon" type="image/png" href="altexera.png" />
 <link rel="apple-touch-icon" href="altexera.png" />
@@ -416,8 +425,8 @@
         <div class="stat"><div class="n">34</div><div class="l">Tests passed</div><div class="s">29 core + 5 PoC</div></div>
         <div class="stat"><div class="n dark">0</div><div class="l">Critical</div><div class="s">No admin drain</div></div>
         <div class="stat"><div class="n dark">0</div><div class="l">High</div><div class="s">No theft or bypass</div></div>
-        <div class="stat"><div class="n amber">1</div><div class="l">Medium</div><div class="s">Liveness, acknowledged</div></div>
-        <div class="stat"><div class="n amber">2</div><div class="l">Low</div><div class="s">Accounting, acknowledged</div></div>
+        <div class="stat"><div class="n amber">1</div><div class="l">Medium</div><div class="s">Acknowledged</div></div>
+        <div class="stat"><div class="n amber">2</div><div class="l">Low</div><div class="s">Acknowledged</div></div>
         <div class="stat"><div class="n dark">6</div><div class="l">Info</div><div class="s">4 passed · 2 acknowledged</div></div>
       </div>
 
@@ -472,7 +481,7 @@
           acknowledged trade-offs.
         </p>
         <div class="checklist">
-          <div class="check"><span class="ck">✓</span><span><b>No Ownable, no sweep, no emergencyWithdraw, no withdrawAll</b> — confirmed in source and interface.</span></div>
+          <div class="check"><span class="ck">✓</span><span><b>No Ownable, no sweep, no withdrawAll</b> — confirmed in source. <code>emergencyWithdraw</code> is the depositor's own early exit, not an admin drain.</span></div>
           <div class="check"><span class="ck">✓</span><span><b>Per-asset solvency holds</b> across profit reporting, payouts and emergency exit.</span></div>
           <div class="check"><span class="ck">✓</span><span><b>34 / 34 tests pass</b> in the provided suite, including the 5 adversarial PoC cases.</span></div>
         </div>
@@ -545,6 +554,11 @@
       </div>
     </div>
 
+    <div class="reveal" style="margin-top:22px">
+      <img class="screenshot" src="architecture.png" alt="Altexera Secure Vault architecture — settlement flow and verified properties" />
+      <div class="figcap">Architecture overview — entry, yield source, payouts and verified properties</div>
+    </div>
+
     <div class="grid-3 reveal" style="margin-top:18px">
       <div class="card"><h4>USDT rail</h4><p>Deposits, principal, yield and a 5 USDT payout gate. Batch size of 8 stakes per settlement call.</p></div>
       <div class="card"><h4>BNB rail</h4><p>Plans 6–8 pay principal plus profit via the BNB/USD oracle, with no separate end principal.</p></div>
@@ -578,7 +592,7 @@
             <tr><td class="fid">I-02</td><td class="fname">reportExternalProfit accepts any bot-supplied token</td><td><span class="sev info">Info</span></td><td class="status ack">Acknowledged</td></tr>
             <tr><td class="fid">I-03</td><td class="fname">USDT / BNB asset segregation</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
             <tr><td class="fid">I-04</td><td class="fname">Immutable oracle and Aave references</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
-            <tr><td class="fid">I-05</td><td class="fname">Business-day yield accrual (no weekends)</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
+            <tr><td class="fid">I-05</td><td class="fname">Business-day yield accrual</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
             <tr><td class="fid">I-06</td><td class="fname">Referral, rank and batch-credit accounting</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
           </tbody>
         </table>
@@ -593,7 +607,7 @@
       <div class="finding crit">
         <div class="f-top"><div><div class="f-id">C-01</div><div class="f-title">Administrative drain / rug-pull surface</div></div><div class="f-badges"><span class="sev critical">Critical</span><span class="status pass">Passed</span></div></div>
         <div class="f-body">
-          <div class="f-field"><div class="k">Observation</div><div class="v">No <code>Ownable</code>, no <code>owner()</code>, and no <code>sweep</code>, <code>emergencyWithdraw</code> or <code>withdrawAll</code>. Principal leaves only through the user's own stake lifecycle.</div></div>
+          <div class="f-field"><div class="k">Observation</div><div class="v">No <code>Ownable</code>, no <code>owner()</code>, no <code>sweep</code> and no <code>withdrawAll</code>. <code>emergencyWithdraw</code> pays only the stake owner, after the early-exit penalty. Principal does not leave to an administrator.</div></div>
           <div class="f-field"><div class="k">Impact</div><div class="v">The primary rug-pull vector is structurally removed. There is no privileged transaction that can move user funds to the team.</div></div>
         </div>
       </div>
@@ -615,7 +629,7 @@
         </div>
       </div>
       <div class="finding med">
-        <div class="f-top"><div><div class="f-id">M-02</div><div class="f-title">Lockup periods and deposit boundaries</div></div><div class="f-badges"><span class="sev medium">Medium</span><span class="status pass">Passed</span></div></div>
+        <div class="f-top"><div><div class="f-id">M-02</div><div class="f-title">Lockup periods and deposit boundary enforcement</div></div><div class="f-badges"><span class="sev medium">Medium</span><span class="status pass">Passed</span></div></div>
         <div class="f-body">
           <div class="f-field"><div class="k">Observation</div><div class="v"><code>closeStake</code> before maturity reverts <code>NotMature</code>; deposits outside the plan band revert <code>InvalidAmount</code>.</div></div>
           <div class="f-field"><div class="k">Impact</div><div class="v">Early exits and dust/oversized deposits are rejected, protecting the yield schedule and accounting.</div></div>
@@ -641,12 +655,12 @@
     </div>
 
     <div class="grid-3 reveal" style="margin-top:16px">
-      <div class="card"><h4>I-01 · Daily rate fixation</h4><p>The first caller of a day fixes that day's rate for every depositor. Deterministic but caller-order sensitive.</p><div class="tagline">Document the source</div></div>
-      <div class="card"><h4>I-02 · Profit reporting trust</h4><p><code>reportExternalProfit</code> accepts any bot-supplied token as profit. Bound the role and reconcile balances.</p><div class="tagline">Allowlist + invariants</div></div>
-      <div class="card"><h4>I-03 · Asset segregation</h4><p>Separate USDT and BNB principal ledgers prevent one rail from masking the other's shortfall.</p><div class="tagline">Per-asset solvency</div></div>
-      <div class="card"><h4>I-04 · Immutable externals</h4><p>Chainlink and Aave references are hardcoded with no setters, removing swap and redirection risk.</p><div class="tagline">No admin override</div></div>
-      <div class="card"><h4>I-05 · Business-day accrual</h4><p>No yield accrues across Saturday and Sunday; slots count from the deposit weekday.</p><div class="tagline">Weekend-proof schedule</div></div>
-      <div class="card"><h4>I-06 · Referral &amp; rank logic</h4><p>Rank derives from team turnover, not own deposit. Thirty uplines count; fifty credits batch without gas exhaustion.</p><div class="tagline">Self-referral resistant</div></div>
+      <div class="card"><h4>I-01 · First caller fixes the daily rate for every depositor</h4><p>The first caller of a day fixes that day's rate for every depositor. Deterministic but caller-order sensitive. Acknowledged.</p><div class="tagline">Acknowledged</div></div>
+      <div class="card"><h4>I-02 · reportExternalProfit accepts any bot-supplied token</h4><p><code>reportExternalProfit</code> accepts any bot-supplied token as profit. Bound the role and reconcile balances.</p><div class="tagline">Acknowledged</div></div>
+      <div class="card"><h4>I-03 · USDT / BNB asset segregation</h4><p>Separate USDT and BNB principal ledgers prevent one rail from masking the other's shortfall.</p><div class="tagline">Passed</div></div>
+      <div class="card"><h4>I-04 · Immutable oracle and Aave references</h4><p>Chainlink and Aave references are hardcoded with no setters, removing swap and redirection risk.</p><div class="tagline">Passed</div></div>
+      <div class="card"><h4>I-05 · Business-day yield accrual</h4><p>No yield accrues across Saturday and Sunday; slots count from the deposit weekday.</p><div class="tagline">Passed</div></div>
+      <div class="card"><h4>I-06 · Referral, rank and batch-credit accounting</h4><p>Rank derives from team turnover, not own deposit. Thirty uplines count; fifty credits batch without gas exhaustion.</p><div class="tagline">Passed</div></div>
     </div>
   </div>
 </section>

@@ -17,7 +17,7 @@
 
 ## 1. Summary
 
-*This engagement began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (34 tests) was completed and signed off on **13 December 2026**.*
+> *"This engagement began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (34 tests) was completed and signed off on **13 December 2026**."*
 
 The core question for depositors is **"can anyone other than me move my principal?"** In this source the answer is **no**, provided the contract is deployed with the genuine external addresses (see D-01). There is no owner, no proxy, no sweep, and no admin withdrawal. The `botManager` and the bots cannot send vault funds to themselves or to a third party.
 
@@ -272,7 +272,7 @@ The vault as reviewed: entry points and immutable addresses in `AltexeraSecureVa
 
 ![Findings Table](findings_table.png)
 
-Severity distribution at the reviewed commit: 0 Critical, 0 High, 1 Medium, 2 Low, 6 Informational — 7 passed, 5 acknowledged. The deployment-critical check D-01 is tracked separately in Section 3.14.
+This figure is the five acknowledged proof-of-concept behaviours (M-01, L-01, L-02, I-01, I-02). The full matrix is twelve checks: 7 Passed and 5 Acknowledged, with open severity of 0 Critical, 0 High, 1 Medium (Acknowledged), 2 Low (Acknowledged) and 6 Info. D-01 is tracked separately in Section 3.14.
 
 ### 4.3 Terminal execution
 

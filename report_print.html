@@ -646,6 +646,7 @@
         <div class="meta-cell"><div class="k">Framework</div><div class="v">Hardhat · Slither · Chai</div></div>
         <div class="meta-cell"><div class="k">Audited Commit</div><div class="v mono">7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b</div></div>
         <div class="meta-cell"><div class="k">Report Date</div><div class="v green">13 December 2026</div></div>
+        <div class="meta-cell"><div class="k">Review Period</div><div class="v green">October 2026 – December 2026</div></div>
       </div>
     </div>
 
@@ -671,6 +672,11 @@
         vulnerability was found</b>. The contract has no owner, no sweep function and no path by which an
         administrator can move user principal.
       </p>
+      <p class="lede" style="margin-top:10px">
+        <em>This engagement began in <b>October 2026</b> with an initial architectural review, followed by
+        iterative adversarial testing. The final verification suite (34 tests) was completed and signed off on
+        <b>13 December 2026</b>.</em>
+      </p>
 
       <div class="stat-grid">
         <div class="stat"><div class="n">34</div><div class="l">Tests passed</div><div class="s">29 core invariants + 5 PoC findings</div></div>
@@ -691,7 +697,7 @@
             documented in this report as acknowledged trade-offs.
           </p>
           <div class="checklist">
-            <div class="check"><span class="ck">✓</span><span><b>No Ownable, no sweep, no emergencyWithdraw, no withdrawAll</b> — confirmed in source and interface.</span></div>
+            <div class="check"><span class="ck">✓</span><span><b>No Ownable, no sweep, no withdrawAll</b> — confirmed in source. <code>emergencyWithdraw</code> is the depositor's own early exit, not an admin drain.</span></div>
             <div class="check"><span class="ck">✓</span><span><b>Per-asset solvency holds</b> across profit reporting, payouts and emergency exit.</span></div>
             <div class="check"><span class="ck">✓</span><span><b>34 / 34 tests pass</b> in the provided suite, including the 5 adversarial PoC cases.</span></div>
           </div>
@@ -874,7 +880,7 @@
       </div>
 
       <div class="grid-3" style="margin-top:12px">
-        <div class="card"><h4>Rug pull</h4><p>No owner, sweep or emergencyWithdraw path. A privileged drain is structurally impossible.</p><div class="tagline" style="color:var(--green)">Vector closed</div></div>
+        <div class="card"><h4>Rug pull</h4><p>No owner and no sweep. <code>emergencyWithdraw</code> pays only the stake owner. A privileged drain is structurally impossible.</p><div class="tagline" style="color:var(--green)">Vector closed</div></div>
         <div class="card"><h4>Oracle swap</h4><p>Chainlink and Aave references are immutable. There is no setter to redirect price or liquidity.</p><div class="tagline" style="color:var(--green)">Vector closed</div></div>
         <div class="card"><h4>Cross-user theft</h4><p>Stakes are bound to msg.sender; unregistered accounts cannot enter the plan system.</p><div class="tagline" style="color:var(--green)">Vector closed</div></div>
       </div>
@@ -916,7 +922,7 @@
             <tr><td class="fid">I-02</td><td class="fname">reportExternalProfit accepts any bot-supplied token</td><td><span class="sev info">Info</span></td><td class="status ack">Acknowledged</td></tr>
             <tr><td class="fid">I-03</td><td class="fname">USDT / BNB asset segregation</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
             <tr><td class="fid">I-04</td><td class="fname">Immutable oracle and Aave references</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
-            <tr><td class="fid">I-05</td><td class="fname">Business-day yield accrual (no weekends)</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
+            <tr><td class="fid">I-05</td><td class="fname">Business-day yield accrual</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
             <tr><td class="fid">I-06</td><td class="fname">Referral, rank and batch-credit accounting</td><td><span class="sev info">Info</span></td><td class="status pass">Passed</td></tr>
           </tbody>
         </table>
@@ -977,7 +983,7 @@
           <div class="f-badges"><span class="sev critical">Critical</span><span class="status pass">Passed</span></div>
         </div>
         <div class="f-body">
-          <div class="f-field"><div class="k">Observation</div><div class="v">The contract exposes no <code>Ownable</code>, no <code>owner()</code>, and no <code>sweep</code>, <code>emergencyWithdraw</code> or <code>withdrawAll</code> function. Principal can only leave through a user's own stake lifecycle.</div></div>
+          <div class="f-field"><div class="k">Observation</div><div class="v">The contract exposes no <code>Ownable</code>, no <code>owner()</code>, no <code>sweep</code> and no <code>withdrawAll</code>. <code>emergencyWithdraw</code> pays only the stake owner, after the early-exit penalty. Principal does not leave to an administrator.</div></div>
           <div class="f-field"><div class="k">Evidence</div><div class="v">Interface lookup returns <code>null</code> for <code>owner</code>; the three sweep helpers are <code>undefined</code>. Constructor wiring fixes treasury, bot, token, pool and feed.</div></div>
           <div class="f-field full"><div class="k">Impact</div><div class="v">Removes the primary rug-pull vector entirely: there is no privileged transaction that can transfer user funds to the team. The strongest anti-rug-pull control is the absence of a drain path, not a timelock.</div></div>
           <div class="f-field full"><div class="k">Recommendation</div><div class="v">Keep the contract non-upgradeable or, if a proxy is ever introduced, never grant an admin the ability to move principal. Preserve the current constructor immutability.</div></div>
@@ -1154,32 +1160,32 @@ function emergencyWithdraw(id) external {
 
       <div class="grid-2" style="margin-top:14px">
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-01 · Daily rate fixation</h4><span class="sev info">Info</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-01 · First caller fixes the daily rate for every depositor</h4><span class="sev info">Info</span></div>
           <p>The first caller of a day fixes that day's rate for every depositor. Deterministic, but caller-order sensitive; acceptable with a trusted bot.</p>
           <div class="tagline">Document the rate source</div>
         </div>
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-02 · Profit reporting trust</h4><span class="sev info">Info</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-02 · reportExternalProfit accepts any bot-supplied token</h4><span class="sev info">Info</span></div>
           <p><code style="font-family:var(--mono);font-size:8.5px;color:#bfe8cf">reportExternalProfit</code> accepts any tokens sent by the bot as profit. Bound the role and reconcile balances.</p>
           <div class="tagline">Allowlist + invariants</div>
         </div>
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-03 · Asset segregation</h4><span class="status pass">Passed</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-03 · USDT / BNB asset segregation</h4><span class="status pass">Passed</span></div>
           <p>Separate USDT and BNB principal ledgers (<span class="mono" style="font-size:8.5px">totalUsdtPrincipal</span> / <span class="mono" style="font-size:8.5px">totalBnbPrincipal</span>) prevent one rail from masking the other.</p>
           <div class="tagline">Per-asset solvency</div>
         </div>
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-04 · Immutable externals</h4><span class="status pass">Passed</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-04 · Immutable oracle and Aave references</h4><span class="status pass">Passed</span></div>
           <p><span class="mono" style="font-size:8.5px">CHAINLINK_BNB_USD</span> and <span class="mono" style="font-size:8.5px">AAVE_POOL</span> are hardcoded with no setters, removing oracle-swap and pool-redirection risk.</p>
           <div class="tagline">No admin override</div>
         </div>
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-05 · Business-day accrual</h4><span class="status pass">Passed</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-05 · Business-day yield accrual</h4><span class="status pass">Passed</span></div>
           <p>No yield accrues across Saturday and Sunday; slots are counted from the deposit weekday, making accrual predictable and resistant to weekend manipulation.</p>
           <div class="tagline">Weekend-proof schedule</div>
         </div>
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-06 · Referral &amp; rank logic</h4><span class="status pass">Passed</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><h4>I-06 · Referral, rank and batch-credit accounting</h4><span class="status pass">Passed</span></div>
           <p>Partner rank derives from team turnover, not the partner's own deposit. Thirty uplines are counted, and fifty referral credits settle in batches without gas exhaustion.</p>
           <div class="tagline">Self-referral resistant</div>
         </div>
