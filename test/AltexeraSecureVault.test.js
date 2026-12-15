@@ -231,11 +231,21 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("returns principal on closeStake when the revenue pool is empty", async function () {
     await register(user);
+    const monday = nextUtcDay(await latestTs(), 0);
+    await seedCoverageUsdt("5.25");
+    await nextTxAt(monday);
     await vault.connect(user).deposit(1, MIN_USDT);
-    const start = (await vault.userStakes(user.address, 0)).startTime;
+    const start = Number((await vault.userStakes(user.address, 0)).startTime);
+
+    // Seven floor slots consume the coverage seed and pay it out, leaving pool and reserve empty.
+    await nextTxAt(start + 9 * DAY);
+    await vault.processPayouts([user.address]);
+    expect(await vault.protocolRevenuePoolUsdt()).to.equal(0n);
+    expect(await vault.reserveFundUsdt()).to.equal(0n);
+    expect(await vault.pendingYieldUsdt(user.address)).to.equal(0n);
     const before = await usdt.balanceOf(user.address);
 
-    await nextTxAt(Number(start) + 40 * DAY);
+    await nextTxAt(start + 40 * DAY);
     await expect(vault.connect(user).closeStake(0)).to.emit(vault, "PrincipalReturned");
 
     expect(await usdt.balanceOf(user.address)).to.equal(before + MIN_USDT);
@@ -247,21 +257,47 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("keeps an empty pool out of awaitingUsdt and records the cap as deferred yield", async function () {
     await register(user);
+    const monday = nextUtcDay(await latestTs(), 0);
+    await seedCoverageUsdt("5.25");
+    await nextTxAt(monday);
     await vault.connect(user).deposit(1, MIN_USDT);
-    const start = (await vault.userStakes(user.address, 0)).startTime;
+    const start = Number((await vault.userStakes(user.address, 0)).startTime);
 
-    await nextTxAt(Number(start) + 10 * DAY);
+    // Drain and pay out the seed over seven slots so the measured slot has no backing.
+    await nextTxAt(start + 9 * DAY);
+    await vault.processPayouts([user.address]);
+    expect(await vault.protocolRevenuePoolUsdt()).to.equal(0n);
+    expect(await vault.reserveFundUsdt()).to.equal(0n);
+    expect(await vault.pendingYieldUsdt(user.address)).to.equal(0n);
+
+    await nextTxAt(start + 10 * DAY);
     await vault.accrueYield(user.address);
 
     expect(await vault.protocolRevenuePoolUsdt()).to.equal(0n);
+    expect(await vault.reserveFundUsdt()).to.equal(0n);
     expect(await vault.unfundedYieldUsdt(user.address)).to.be.gt(0n);
     expect(await vault.pendingYieldUsdt(user.address)).to.equal(0n);
     expect(await vault.awaitingUsdt(user.address)).to.equal(0n);
   });
 
   it("uses the reserve for the floor the revenue pool cannot cover", async function () {
+    await register(referrer);
     await register(user);
+    const helperMonday = nextUtcDay(await latestTs(), 0);
+    const monday = helperMonday + 7 * DAY;
+    await seedCoverageUsdt("4.5");
+    await nextTxAt(helperMonday);
+    await vault.connect(referrer).deposit(1, MIN_USDT);
+    await nextTxAt(monday);
     await vault.connect(user).deposit(1, MIN_USDT);
+    const start = Number((await vault.userStakes(user.address, 0)).startTime);
+
+    // The helper's six due slots drain the coverage seed before the tested first slot.
+    await nextTxAt(start + DAY);
+    await vault.accrueYield(referrer.address);
+    expect(await vault.protocolRevenuePoolUsdt()).to.equal(0n);
+    expect(await vault.reserveFundUsdt()).to.equal(0n);
+
     const profit = ethers.parseUnits("0.4", 18);
     await seedProfit(profit);
 
@@ -272,10 +308,6 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     const floor = (MIN_USDT * 75n) / 10_000n;
     expect(floor).to.be.gt(pool + reserve);
 
-    const start = Number((await vault.userStakes(user.address, 0)).startTime);
-    let slotAt = start + DAY;
-    while ((Math.floor(slotAt / DAY) + 3) % 7 >= 5) slotAt += DAY;
-    await nextTxAt(slotAt);
     await vault.accrueYield(user.address);
 
     const funded = await vault.pendingYieldUsdt(user.address);
@@ -288,6 +320,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("books yield the pools cannot cover as unfunded and keeps it out of awaitingUsdt", async function () {
     await register(user);
+    await seedCoverageUsdt("2.25");
     await vault.connect(user).deposit(1, MIN_USDT);
     await seedProfit(ethers.parseUnits("10", 18));
 
@@ -311,9 +344,9 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("revokes escrowed referral bonuses on emergencyWithdraw inside 7 days", async function () {
     await register(referrer);
+    await seedCoverageUsdt();
     await vault.connect(referrer).deposit(1, MIN_USDT);
     await register(user, referrer.address);
-    await seedCoverageUsdt();
     await vault.connect(user).deposit(1, MIN_USDT);
     const id = await bonusOf(user);
 
@@ -336,9 +369,9 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("revokes only the exited stake", async function () {
     await register(referrer);
+    await seedCoverageUsdt();
     await vault.connect(referrer).deposit(1, MIN_USDT);
     await register(user, referrer.address);
-    await seedCoverageUsdt();
     const bonus = (MIN_USDT * 500n) / 10_000n;
 
     await vault.connect(user).deposit(1, MIN_USDT);
@@ -353,6 +386,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("returns a vested but unpaid referral to the pool on emergencyWithdraw", async function () {
     await register(referrer2);
+    await seedCoverageUsdt("3");
     await vault.connect(referrer2).deposit(1, MIN_USDT);
     await vault.connect(referrer2).emergencyWithdraw(0);
     await register(referrer, referrer2.address);
@@ -382,6 +416,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("charges a penalty equal to a referral that was already paid, so the pair does not profit", async function () {
     await register(referrer);
+    await seedCoverageUsdt("2.25");
     await vault.connect(referrer).deposit(1, MIN_USDT);
     await register(user, referrer.address);
     await seedProfit(ethers.parseUnits("1000", 18));
@@ -427,6 +462,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     }
 
     await register(user);
+    await seedCoverageUsdt("3");
     await vault.connect(user).deposit(1, MIN_USDT);
     await expect(vault.connect(manager).executeArbitrage(usdtAddr, usdtAddr, 1n, 1n, "0x")).to.be.revertedWithCustomError(
       vault,
@@ -475,12 +511,12 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("ranks a partner from team turnover, not from the partner's own deposit", async function () {
     await register(referrer);
+    await seedCoverageUsdt();
     await vault.connect(referrer).deposit(1, MIN_USDT);
     expect(await vault.structuralTurnover(referrer.address)).to.equal(0n);
     expect(await vault.rankOf(referrer.address)).to.equal(0n);
 
     await register(user, referrer.address);
-    await seedCoverageUsdt();
     const team = ethers.parseUnits("25000", 18);
     await usdt.mint(user.address, team);
     await vault.connect(user).deposit(3, team);
@@ -497,9 +533,9 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("keeps USDT solvency across profit, payout, and emergency exit", async function () {
     await register(referrer);
+    await seedProfit(ethers.parseUnits("100", 18));
     await vault.connect(referrer).deposit(1, MIN_USDT);
     await register(user, referrer.address);
-    await seedProfit(ethers.parseUnits("100", 18));
     await vault.connect(user).deposit(1, MIN_USDT);
 
     async function bucketsMatch() {
@@ -519,11 +555,11 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
   it("freezes one daily rate per plan, from the floor up to the cap", async function () {
     await register(user);
     const monday = nextUtcDay(await latestTs(), 0);
-    await nextTxAt(monday);
-    await vault.connect(user).deposit(1, MIN_USDT);
     await usdt.mint(bot.address, ethers.parseUnits("100", 18));
     await usdt.connect(bot).approve(vaultAddr, ethers.MaxUint256);
     await vault.connect(bot).fundReserve(ethers.parseUnits("100", 18), 0);
+    await nextTxAt(monday);
+    await vault.connect(user).deposit(1, MIN_USDT);
 
     const slotAt = monday + DAY;
     await nextTxAt(slotAt);
@@ -566,13 +602,25 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
   });
 
   it("records a short floor as unfunded and pays it once the reserve is refilled", async function () {
+    await register(referrer);
     await register(user);
-    const monday = nextUtcDay(await latestTs(), 0);
+    const helperMonday = nextUtcDay(await latestTs(), 0);
+    const monday = helperMonday + 7 * DAY;
+    const floor = (MIN_USDT * 75n) / 10_000n;
+    await seedCoverageUsdt("4.5");
+    await nextTxAt(helperMonday);
+    await vault.connect(referrer).deposit(1, MIN_USDT);
     await nextTxAt(monday);
     await vault.connect(user).deposit(1, MIN_USDT);
-    await nextTxAt(monday + DAY);
+    const start = Number((await vault.userStakes(user.address, 0)).startTime);
+
+    // The helper's six due slots drain the coverage seed before the tested first slot.
+    await nextTxAt(start + DAY);
+    await vault.accrueYield(referrer.address);
+    expect(await vault.protocolRevenuePoolUsdt()).to.equal(0n);
+    expect(await vault.reserveFundUsdt()).to.equal(0n);
+
     await vault.accrueYield(user.address);
-    const floor = (MIN_USDT * 75n) / 10_000n;
     expect(await vault.pendingYieldUsdt(user.address)).to.equal(0n);
     expect(await vault.unfundedYieldUsdt(user.address)).to.equal(floor);
 
@@ -612,6 +660,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     expect(await vault.previewSlots(monday, BigInt(DAY))).to.equal(1n);
 
     await register(user);
+    await seedCoverageUsdt("3");
     await nextTxAt(monday);
     await vault.connect(user).deposit(1, MIN_USDT);
     const stored = await vault.userStakes(user.address, 0);
@@ -658,13 +707,28 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
   });
 
   it("pays the BNB principal slice when the yield pool and the reserve are empty", async function () {
+    await register(referrer);
     await register(user);
     const amount = ethers.parseEther("1");
+    const helperMonday = nextUtcDay(await latestTs(), 0);
+    const monday = helperMonday + 7 * DAY;
+    const plan = await vault.plans(6);
+    const slots = await vault.previewSlots(helperMonday, plan.duration);
+    const newLoad = (amount * plan.dailyMinBps) / 10_000n - amount / slots;
+    const seed = newLoad * 6n;
+    await vault.connect(user).fundReserve(0, seed, { value: seed });
+    await nextTxAt(helperMonday);
+    await vault.connect(referrer).depositBNB(6, { value: amount });
+    await nextTxAt(monday);
     await vault.connect(user).depositBNB(6, { value: amount });
     const opened = await vault.userStakes(user.address, 0);
-    let slotAt = Number(opened.startTime) + DAY;
-    while ((Math.floor(slotAt / DAY) + 3) % 7 >= 5) slotAt += DAY;
-    await nextTxAt(slotAt);
+
+    // The helper's six due slots drain the coverage seed before the tested first slot.
+    await nextTxAt(monday + DAY);
+    await vault.accrueYield(referrer.address);
+    expect(await vault.protocolRevenuePoolBnb()).to.equal(0n);
+    expect(await vault.reserveFundBnb()).to.equal(0n);
+
     await vault.processPayouts([user.address]);
     const principalPart = amount / opened.slotCount;
     expect(await payoutSum(user.address)).to.equal(principalPart);
@@ -786,14 +850,29 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
   });
 
   it("pays a stale-price BNB principal slice and flushes the last slot without the oracle", async function () {
+    await register(referrer);
     await register(user);
     const amount = ethers.parseEther("1");
+    const helperMonday = nextUtcDay(await latestTs(), 0);
+    const monday = helperMonday + 7 * DAY;
+    const plan = await vault.plans(6);
+    const slots = await vault.previewSlots(helperMonday, plan.duration);
+    const newLoad = (amount * plan.dailyMinBps) / 10_000n - amount / slots;
+    const seed = newLoad * 6n;
+    await vault.connect(user).fundReserve(0, seed, { value: seed });
+    await nextTxAt(helperMonday);
+    await vault.connect(referrer).depositBNB(6, { value: amount });
+    await nextTxAt(monday);
     await vault.connect(user).depositBNB(6, { value: amount });
     const opened = await vault.userStakes(user.address, 0);
-    let slotAt = Number(opened.startTime) + DAY;
-    while ((Math.floor(slotAt / DAY) + 3) % 7 >= 5) slotAt += DAY;
+
     await priceFeed.setRound(1, 600e8, 0, 1, 1);
-    await nextTxAt(slotAt);
+    // The helper's six due slots drain the coverage seed before the tested first slot.
+    await nextTxAt(monday + DAY);
+    await vault.accrueYield(referrer.address);
+    expect(await vault.protocolRevenuePoolBnb()).to.equal(0n);
+    expect(await vault.reserveFundBnb()).to.equal(0n);
+
     await vault.processPayouts([user.address]);
     const principalPart = amount / opened.slotCount;
     expect(await payoutSum(user.address)).to.equal(principalPart);
@@ -803,8 +882,8 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
   it("processes 50 referrals in batches without hitting gas limit", async function () {
     this.timeout(180000);
     await register(referrer);
-    await vault.connect(referrer).deposit(1, MIN_USDT);
     await seedCoverageUsdt("500");
+    await vault.connect(referrer).deposit(1, MIN_USDT);
     const bonus = (MIN_USDT * 500n) / 10_000n;
     for (let i = 0; i < 50; i++) {
       const wallet = ethers.Wallet.createRandom().connect(ethers.provider);
@@ -839,23 +918,39 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("rejects a deposit that leaves less than three business days of coverage", async function () {
     await register(user);
-    await vault.connect(user).deposit(1, MIN_USDT);
-    // The buffer stays liquid, so the pool has nothing that can fund the floor.
-    expect(await vault.coverageDays(usdtAddr)).to.equal(0n);
+    await seedCoverageUsdt("3");
+    await expect(vault.connect(user).deposit(1, MIN_USDT)).to.not.be.reverted;
+    expect(await vault.coverageDays(usdtAddr)).to.equal(4n);
+    // A second deposit adds 0.75 of daily load against the same 3 USDT, leaving only 2 days.
     await expect(vault.connect(user).deposit(1, MIN_USDT)).to.be.revertedWithCustomError(
       vault,
       "CoverageShortfall"
     );
-    // Three fundable business days are enough.
-    await seedCoverageUsdt("3");
-    expect(await vault.coverageDays(usdtAddr)).to.be.gte(3n);
+    // 4.5+ fundable USDT is required for two deposits: 3 * (0.75 + 0.75).
+    await seedCoverageUsdt("2");
+    await expect(vault.connect(user).deposit(1, MIN_USDT)).to.not.be.reverted;
+    expect(await vault.coverageDays(usdtAddr)).to.equal(3n);
+  });
+
+  it("rejects the first deposit when coverage is below three business days", async function () {
+    await register(user);
+    await expect(vault.connect(user).deposit(1, MIN_USDT)).to.be.revertedWithCustomError(
+      vault,
+      "CoverageShortfall"
+    );
+    await seedCoverageUsdt("2.24");
+    await expect(vault.connect(user).deposit(1, MIN_USDT)).to.be.revertedWithCustomError(
+      vault,
+      "CoverageShortfall"
+    );
+    await seedCoverageUsdt("0.01");
     await expect(vault.connect(user).deposit(1, MIN_USDT)).to.not.be.reverted;
   });
 
   it("reports solvency from liquid plus supplied assets against every obligation", async function () {
     await register(user);
-    await vault.connect(user).deposit(1, MIN_USDT);
     await seedProfit(ethers.parseUnits("50", 18));
+    await vault.connect(user).deposit(1, MIN_USDT);
     const [usdtAssets, usdtLiabilities, bnbAssets, bnbLiabilities, solvent] =
       await vault.getSolvencyStatus();
     expect(solvent).to.equal(true);
@@ -867,9 +962,9 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("takes the exit penalty as the greater of 2% and the referral already paid", async function () {
     await register(referrer);
+    await seedCoverageUsdt();
     await vault.connect(referrer).deposit(1, MIN_USDT);
     await register(user, referrer.address);
-    await seedCoverageUsdt();
     await vault.connect(user).deposit(1, MIN_USDT);
     // Nothing has been paid yet, so the 2% floor applies.
     expect(await vault.getExitPenalty(user.address, 0)).to.equal((MIN_USDT * 200n) / 10_000n);
@@ -884,6 +979,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("harvest moves only interest above principal and reserve into the pool", async function () {
     await register(user);
+    await seedCoverageUsdt("3");
     await vault.connect(user).deposit(1, MIN_USDT);
     const supplied = await vault.principalInYieldUsdt();
     expect(supplied).to.be.gt(0n);

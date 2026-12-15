@@ -163,6 +163,7 @@ describe("Audit PoC — independent review findings", function () {
     await register(user);
     const monday = nextUtcDay(await latestTs(), 0);
     await nextTxAt(monday);
+    await vault.connect(user).fundReserve(0, ethers.parseEther("0.014"), { value: ethers.parseEther("0.014") });
     await attacker.joinAndDeposit(vaultAddr, 6, { value: ethers.parseEther("1") });
     // The second BNB stake needs three days of floor coverage.
     await vault.connect(user).fundReserve(0, ethers.parseEther("1"), { value: ethers.parseEther("1") });
@@ -181,9 +182,9 @@ describe("Audit PoC — independent review findings", function () {
   it("I-01: the first caller of a day fixes that day's rate for every depositor", async function () {
     await register(user);
     const monday = nextUtcDay(await latestTs(), 0);
+    await vault.connect(user).fundReserve(ethers.parseUnits("50", 18), 0);
     await nextTxAt(monday);
     await vault.connect(user).deposit(1, MIN_USDT);
-    await vault.connect(user).fundReserve(ethers.parseUnits("50", 18), 0);
 
     // Anyone settles Tuesday while the revenue pool is empty: the rate is frozen at the floor.
     const slotAt = monday + DAY;
@@ -202,6 +203,7 @@ describe("Audit PoC — independent review findings", function () {
 
   it("I-02: reportExternalProfit accepts any tokens from a bot as 'profit'", async function () {
     await register(user);
+    await vault.connect(user).fundReserve(ethers.parseUnits("10", 18), 0);
     await vault.connect(user).deposit(1, MIN_USDT);
     const before = await vault.protocolRevenuePoolUsdt();
     // The contract cannot tell trading profit from money that came from anywhere else.
@@ -227,6 +229,7 @@ describe("Audit PoC — independent review findings", function () {
     await usdt.connect(user).approve(vAddr, ethers.MaxUint256);
     await v.connect(user).joinNetwork(ZERO);
     const amount = ethers.parseUnits("1000", 18);
+    await v.connect(user).fundReserve(ethers.parseUnits("200", 18), 0);
     await v.connect(user).deposit(1, amount);
 
     await ys.setPaused(true);

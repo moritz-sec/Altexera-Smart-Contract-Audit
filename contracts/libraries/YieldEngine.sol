@@ -102,7 +102,10 @@ library YieldEngine {
         if (plan.duration == 0 || plan.isBnb) revert InvalidPlan();
         if (amount < plan.minAmount || amount > plan.maxAmount) revert InvalidAmount();
         if (!L.nodes[msg.sender].registered) revert NotRegistered();
-        _requireCoverage(L, false);
+        uint256 slots = SlotCalendar.slotCount(block.timestamp, plan.duration);
+        if (slots == 0 || slots > type(uint16).max) revert AccountingInvariant();
+        uint256 newLoad = _minLoad(amount, plan, slots, _amort(planId));
+        _requireCoverage(L, false, newLoad);
         IERC20(e.usdt).safeTransferFrom(msg.sender, address(this), amount);
         _openStake(L, e, msg.sender, planId, amount, false);
     }
@@ -114,7 +117,10 @@ library YieldEngine {
         if (msg.value < plan.minAmount || msg.value > plan.maxAmount) revert InvalidAmount();
         if (!L.nodes[msg.sender].registered) revert NotRegistered();
         if (_bnbToUsdt(e, msg.value) < MIN_PAYOUT) revert BelowMinimum();
-        _requireCoverage(L, true);
+        uint256 slots = SlotCalendar.slotCount(block.timestamp, plan.duration);
+        if (slots == 0 || slots > type(uint16).max) revert AccountingInvariant();
+        uint256 newLoad = _minLoad(msg.value, plan, slots, _amort(planId));
+        _requireCoverage(L, true, newLoad);
         IWBNB(e.wbnb).deposit{value: msg.value}();
         _openStake(L, e, msg.sender, planId, msg.value, true);
     }
@@ -538,14 +544,15 @@ library YieldEngine {
         }
     }
 
-    function _requireCoverage(Ledger storage L, bool isBnb) internal view {
+    function _requireCoverage(Ledger storage L, bool isBnb, uint256 newLoad) internal view {
         if (MIN_COVERAGE_DAYS == 0) return;
-        uint256 load = isBnb ? L.bnbMinLoad : L.usdtMinLoad;
+        uint256 existingLoad = isBnb ? L.bnbMinLoad : L.usdtMinLoad;
+        uint256 load = existingLoad + newLoad;
         if (load == 0) return;
         uint256 funds = isBnb
             ? L.protocolRevenuePoolBnb + L.reserveFundBnb
             : L.protocolRevenuePoolUsdt + L.reserveFundUsdt;
-        if (funds / load < MIN_COVERAGE_DAYS) revert CoverageShortfall();
+        if (funds < MIN_COVERAGE_DAYS * load) revert CoverageShortfall();
     }
 
     function _bnbToUsdt(Env memory e, uint256 bnbAmount) internal view returns (uint256) {
