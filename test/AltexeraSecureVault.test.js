@@ -631,6 +631,46 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     expect(await vault.pendingYieldUsdt(user.address)).to.equal(floor);
   });
 
+  it("solvency includes accumulated unfundedYield", async function () {
+    await register(referrer);
+    await register(user);
+    const helperMonday = nextUtcDay(await latestTs(), 0);
+    const monday = helperMonday + 7 * DAY;
+    const floor = (MIN_USDT * 75n) / 10_000n;
+    await seedCoverageUsdt("4.5");
+    await nextTxAt(helperMonday);
+    await vault.connect(referrer).deposit(1, MIN_USDT);
+    await nextTxAt(monday);
+    await vault.connect(user).deposit(1, MIN_USDT);
+    const start = Number((await vault.userStakes(user.address, 0)).startTime);
+
+    // The helper's six due slots drain the coverage seed before the tested first slot.
+    await nextTxAt(start + DAY);
+    await vault.accrueYield(referrer.address);
+    expect(await vault.protocolRevenuePoolUsdt()).to.equal(0n);
+    expect(await vault.reserveFundUsdt()).to.equal(0n);
+
+    await vault.accrueYield(user.address);
+    expect(await vault.unfundedYieldUsdt(user.address)).to.equal(floor);
+    expect(await vault.totalUnfundedYieldUsdt()).to.equal(floor);
+
+    const [, usdtLiabilitiesBefore, , , solventBefore] = await vault.getSolvencyStatus();
+    expect(solventBefore).to.equal(false);
+    expect(usdtLiabilitiesBefore).to.be.gte(
+      (await vault.totalUsdtPrincipal()) + (await vault.totalPendingYieldUsdt()) + floor
+    );
+
+    await usdt.mint(user.address, floor);
+    await vault.connect(user).fundReserve(floor, 0);
+    await vault.processPayouts([user.address]);
+
+    expect(await vault.unfundedYieldUsdt(user.address)).to.equal(0n);
+    expect(await vault.totalUnfundedYieldUsdt()).to.equal(0n);
+    expect(await vault.pendingYieldUsdt(user.address)).to.equal(floor);
+    const [, , , , solventAfter] = await vault.getSolvencyStatus();
+    expect(solventAfter).to.equal(true);
+  });
+
   it("counts business-day slots from the deposit weekday and stores N", async function () {
     const ranges = [
       [40n * BigInt(DAY), 28n, 30n],

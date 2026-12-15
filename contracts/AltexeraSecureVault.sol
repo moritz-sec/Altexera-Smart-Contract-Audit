@@ -340,13 +340,14 @@ contract AltexeraSecureVault is ReentrancyGuard {
             + L.totalPendingBonusesUsdt + L.totalLockedYieldUsdt + L.reservedExtraUsdt + L.principalInYieldUsdt
             + L.reserveFundUsdt;
         usdtLiabilities = L.totalUsdtPrincipal + L.totalPendingYieldUsdt + L.totalPendingBonusesUsdt
-            + L.totalLockedYieldUsdt + L.totalPendingPrincipalDebt;
+            + L.totalLockedYieldUsdt + L.totalPendingPrincipalDebt + L.totalUnfundedYieldUsdt;
 
         bnbAssets = L.liquidBufferBnb + L.protocolRevenuePoolBnb + L.totalPendingYieldBnb
             + L.totalPendingBonusesBnb + L.totalPendingPrincipalBnb + L.totalLockedYieldBnb + L.reservedExtraBnb
             + L.principalInYieldBnb + L.reserveFundBnb;
         bnbLiabilities = L.totalBnbPrincipal + L.totalPendingPrincipalBnb + L.totalPendingYieldBnb
-            + L.totalPendingBonusesBnb + L.totalLockedYieldBnb + L.totalPendingPrincipalDebtBnb;
+            + L.totalPendingBonusesBnb + L.totalLockedYieldBnb + L.totalPendingPrincipalDebtBnb
+            + L.totalUnfundedYieldBnb;
 
         solvent = usdtAssets >= usdtLiabilities && bnbAssets >= bnbLiabilities;
     }
@@ -404,6 +405,8 @@ contract AltexeraSecureVault is ReentrancyGuard {
     function totalPendingYieldBnb() external view returns (uint256) { return L.totalPendingYieldBnb; }
     function totalPendingBonusesUsdt() external view returns (uint256) { return L.totalPendingBonusesUsdt; }
     function totalPendingBonusesBnb() external view returns (uint256) { return L.totalPendingBonusesBnb; }
+    function totalUnfundedYieldUsdt() external view returns (uint256) { return L.totalUnfundedYieldUsdt; }
+    function totalUnfundedYieldBnb() external view returns (uint256) { return L.totalUnfundedYieldBnb; }
     function totalUsdtPrincipal() external view returns (uint256) { return L.totalUsdtPrincipal; }
     function totalUsdtStaking() external view returns (uint256) { return L.totalUsdtStaking; }
     function totalBnbPrincipal() external view returns (uint256) { return L.totalBnbPrincipal; }

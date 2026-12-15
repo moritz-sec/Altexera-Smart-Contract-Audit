@@ -77,6 +77,8 @@ struct Ledger {
     uint256 totalPendingYieldBnb;
     uint256 totalPendingBonusesUsdt;
     uint256 totalPendingBonusesBnb;
+    uint256 totalUnfundedYieldUsdt;
+    uint256 totalUnfundedYieldBnb;
     uint256 totalUsdtPrincipal;
     uint256 totalUsdtStaking;
     uint256 totalBnbPrincipal;

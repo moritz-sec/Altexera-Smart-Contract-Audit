@@ -148,8 +148,13 @@ library SlotBook {
         if (floorGot < floorAmount) {
             uint256 shortfall = floorAmount - floorGot;
             s.stakeUnfunded += uint128(shortfall);
-            if (isBnb) L.unfundedYieldBnb[user] += shortfall;
-            else L.unfundedYieldUsdt[user] += shortfall;
+            if (isBnb) {
+                L.unfundedYieldBnb[user] += shortfall;
+                L.totalUnfundedYieldBnb += shortfall;
+            } else {
+                L.unfundedYieldUsdt[user] += shortfall;
+                L.totalUnfundedYieldUsdt += shortfall;
+            }
         }
         uint256 got = floorGot + _takeExtra(L, day, isBnb, extra);
         if (got == 0) return;
@@ -175,8 +180,13 @@ library SlotBook {
             uint256 funded = _draw(L, e, due, isBnb, false);
             if (funded == 0) return;
             s.stakeUnfunded = uint128(due - funded);
-            if (isBnb) L.unfundedYieldBnb[user] -= funded;
-            else L.unfundedYieldUsdt[user] -= funded;
+            if (isBnb) {
+                L.unfundedYieldBnb[user] -= funded;
+                L.totalUnfundedYieldBnb -= funded;
+            } else {
+                L.unfundedYieldUsdt[user] -= funded;
+                L.totalUnfundedYieldUsdt -= funded;
+            }
             if (s.planId >= 9) _addLocked(L, s, funded, isBnb);
             else _addYield(L, user, funded, isBnb);
             emit YieldAccrued(user, funded, isBnb);
@@ -339,8 +349,13 @@ library SlotBook {
         uint256 debt = s.stakeUnfunded;
         if (debt != 0) {
             s.stakeUnfunded = 0;
-            if (isBnb) L.unfundedYieldBnb[user] -= debt;
-            else L.unfundedYieldUsdt[user] -= debt;
+            if (isBnb) {
+                L.unfundedYieldBnb[user] -= debt;
+                L.totalUnfundedYieldBnb -= debt;
+            } else {
+                L.unfundedYieldUsdt[user] -= debt;
+                L.totalUnfundedYieldUsdt -= debt;
+            }
         }
     }
 
