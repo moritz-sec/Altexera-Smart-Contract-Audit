@@ -90,6 +90,11 @@ struct Ledger {
     uint256 totalLockedYieldBnb;
     mapping(address => uint256) pendingPrincipalBnb;
     uint256 totalPendingPrincipalBnb;
+    /// @notice Principal the vault could not pull from the yield source. Claimable when liquidity returns.
+    mapping(address => uint256) pendingPrincipalDebt;
+    mapping(address => uint256) pendingPrincipalDebtBnb;
+    uint256 totalPendingPrincipalDebt;
+    uint256 totalPendingPrincipalDebtBnb;
     mapping(uint256 => uint256) reservedExtraPot;
     uint256 reservedExtraUsdt;
     uint256 reservedExtraBnb;
@@ -106,4 +111,10 @@ struct Ledger {
     mapping(address => uint256) lastVestedIndex;
     /// @notice Next index in `referrerStakeIds` for marking a paid bonus batch.
     mapping(address => uint256) lastPaidIndex;
+    /// @notice Next stake index for the bounded accrual scan. Wraps after the last stake.
+    mapping(address => uint256) lastProcessedIndex;
+    /// @notice Next stake index for the bounded unfunded-yield scan, per asset rail.
+    mapping(address => mapping(bool => uint256)) lastCoveredIndex;
+    /// @notice UTC day of the last public `accrueYield` call. Blocks repeated calls in one day.
+    mapping(address => uint256) lastAccruedDay;
 }

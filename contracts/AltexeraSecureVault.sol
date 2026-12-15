@@ -25,6 +25,8 @@ import {YieldEngine} from "./libraries/YieldEngine.sol";
 ///        (2% of the original USDT principal, or 2% of the unpaid BNB principal).
 ///      - Yield that has not yet accrued to a slot is forfeited on an early exit.
 ///      - The amount that can be paid cannot exceed the pool plus the reserve.
+///      - A principal exit that cannot be fully funded by the yield source pays what liquidity exists and
+///        records the rest as `pendingPrincipalDebt`, claimable once liquidity returns.
 contract AltexeraSecureVault is ReentrancyGuard {
     uint256 private constant DAY = 1 days;
 
@@ -40,8 +42,10 @@ contract AltexeraSecureVault is ReentrancyGuard {
     uint256 public constant MAX_SLOTS_PER_CALL = 40;
     /// @notice Matured non-amortizing stakes closed per user per keeper call.
     uint256 public constant MAX_STAKES_PER_CALL = 8;
-    /// @notice Deposit gate. Zero disables it.
-    uint256 public constant MIN_COVERAGE_DAYS = 0;
+    /// @notice Referral credits vested or marked paid per keeper call. The cursor resumes next call.
+    uint256 public constant MAX_PROCESS_PER_CALL = 10;
+    /// @notice A deposit needs at least this many business days of floor payouts already funded.
+    uint256 public constant MIN_COVERAGE_DAYS = 3;
 
     IERC20 public immutable USDT;
     IWBNB public immutable WBNB;
@@ -60,6 +64,7 @@ contract AltexeraSecureVault is ReentrancyGuard {
         address indexed bot, address tokenIn, address tokenOut, uint256 amountIn, uint256 amountOut, uint256 profit
     );
     event ExternalProfitReported(address indexed bot, uint256 usdtAmount, uint256 bnbAmount);
+    event Strategy(uint8 indexed strategyId, address indexed bot, uint256 usdtAmount, uint256 bnbAmount);
     event ReferralPaid(address indexed referrer, address indexed depositor, uint256 amount, uint8 level, bool isBnb);
     event EmergencyWithdraw(
         address indexed user, uint256 indexed stakeIndex, uint256 refund, uint256 penalty, bool isBnb
@@ -67,6 +72,13 @@ contract AltexeraSecureVault is ReentrancyGuard {
     event JurisdictionBlocked(address indexed account);
     event BotUpdated(address indexed bot, bool allowed);
     event ReserveFunded(address indexed from, uint256 usdtAmount, uint256 bnbAmount);
+    /// @notice A principal payout came up short; the remainder is claimable once liquidity returns.
+    event PartialPayout(address indexed user, uint256 requested, uint256 actual, bool isBnb);
+    /// @notice One user's settlement failed and was skipped; the rest of the batch continued.
+    event PayoutFailed(address indexed user);
+    event Harvested(address indexed asset, uint256 amount, bool isBnb);
+    event ReservedExtraReleased(uint256 indexed day, bool isBnb, uint256 amount);
+    event PrincipalDebtClaimed(address indexed user, uint256 amount, bool isBnb);
 
     error InvalidAmount();
     error InvalidAddress();
@@ -89,6 +101,8 @@ contract AltexeraSecureVault is ReentrancyGuard {
     error BotSelfReferral();
     error TransferFailed();
     error CoverageShortfall();
+    error NotAContract();
+    error AlreadyAccruedToday();
 
     modifier onlyBot() {
         if (!L.isWhitelistedBot[msg.sender]) revert Unauthorized();
@@ -113,6 +127,13 @@ contract AltexeraSecureVault is ReentrancyGuard {
             _botManager == address(0) || _usdt == address(0) || _wbnb == address(0) || _yieldSource == address(0)
                 || _priceFeed == address(0) || _relayRouter == address(0)
         ) revert InvalidAddress();
+        // The manager may not be the deployer key. In production it is a multisig.
+        if (_botManager == msg.sender) revert InvalidAddress();
+        // External settlement targets must be contracts, never EOAs. A mistyped address cannot be rescued.
+        if (
+            _usdt.code.length == 0 || _wbnb.code.length == 0 || _yieldSource.code.length == 0
+                || _priceFeed.code.length == 0 || _relayRouter.code.length == 0
+        ) revert NotAContract();
         botManager = _botManager;
         USDT = IERC20(_usdt);
         WBNB = IWBNB(_wbnb);
@@ -172,10 +193,22 @@ contract AltexeraSecureVault is ReentrancyGuard {
     }
 
     /// @notice Settles due slots, returns matured USDT and Long principal, and pays `users[i]`.
-    /// @dev The 5 USDT threshold applies to USDT yield and to an in-progress BNB bundle.
-    ///      It does not apply to USDT principal, a Long payout, or the last BNB slot.
-    function processPayouts(address[] calldata users) external nonReentrant {
-        YieldEngine.processPayouts(L, _env(), users);
+    /// @dev Each user is isolated: a reverting recipient is skipped and emits `PayoutFailed`.
+    function processPayouts(address[] calldata users) external {
+        uint256 len = users.length;
+        for (uint256 i; i < len; ++i) {
+            address user = users[i];
+            if (user == address(0)) continue;
+            try this.processOneUser(user) {
+            } catch {
+                emit PayoutFailed(user);
+            }
+        }
+    }
+
+    /// @dev One user's settlement body. Guarded by the reentrancy lock; the outer batch is not.
+    function processOneUser(address user) external nonReentrant {
+        YieldEngine.processOneUser(L, _env(), user);
     }
 
     /// @notice Backup path for principal at maturity. BNB plans 6–8 pay only a rounding remainder.
@@ -188,9 +221,25 @@ contract AltexeraSecureVault is ReentrancyGuard {
         YieldEngine.emergencyWithdraw(L, _env(), index);
     }
 
+    /// @notice Claim any principal that a partial exit could not fund. Pays what the source returns now.
+    function claimPendingPrincipal() external nonReentrant {
+        YieldEngine.claimPendingPrincipal(L, _env());
+    }
+
     /// @notice Seed the reserve. Anyone may call it. The whole amount is supplied to the yield source.
     function fundReserve(uint256 usdtAmount, uint256 bnbAmount) external payable nonReentrant {
         YieldEngine.fundReserve(L, _env(), usdtAmount, bnbAmount);
+    }
+
+    /// @notice Sweep accrued Aave interest above principal plus reserve into the revenue pool.
+    /// @dev Permissionless. Never touches principal, pending yield, bonuses, or locked yield.
+    function harvest() external nonReentrant {
+        YieldEngine.harvest(L, _env());
+    }
+
+    /// @notice Return any unallocated extra yield for a past day to the pool. Permissionless.
+    function releaseReservedExtra(uint256 day) external {
+        YieldEngine.releaseReservedExtra(L, day);
     }
 
     function executeArbitrage(
@@ -205,6 +254,16 @@ contract AltexeraSecureVault is ReentrancyGuard {
 
     function reportExternalProfit(uint256 usdtAmount, uint256 bnbAmount) external payable nonReentrant onlyBot {
         YieldEngine.reportExternalProfit(L, _env(), usdtAmount, bnbAmount);
+    }
+
+    /// @notice Report profit under a named strategy. Emits `Strategy(strategyId, ...)`.
+    function reportExternalProfit(uint256 usdtAmount, uint256 bnbAmount, uint8 strategyId)
+        external
+        payable
+        nonReentrant
+        onlyBot
+    {
+        YieldEngine.reportExternalProfit(L, _env(), usdtAmount, bnbAmount, strategyId);
     }
 
     function rankOf(address user) external view returns (uint8) {
@@ -265,6 +324,38 @@ contract AltexeraSecureVault is ReentrancyGuard {
         return funds / load;
     }
 
+    /// @notice Liquid plus supplied assets against principal, pending yield, pending bonuses, and debt.
+    function getSolvencyStatus()
+        external
+        view
+        returns (
+            uint256 usdtAssets,
+            uint256 usdtLiabilities,
+            uint256 bnbAssets,
+            uint256 bnbLiabilities,
+            bool solvent
+        )
+    {
+        usdtAssets = L.liquidBufferUsdt + L.protocolRevenuePoolUsdt + L.totalPendingYieldUsdt
+            + L.totalPendingBonusesUsdt + L.totalLockedYieldUsdt + L.reservedExtraUsdt + L.principalInYieldUsdt
+            + L.reserveFundUsdt;
+        usdtLiabilities = L.totalUsdtPrincipal + L.totalPendingYieldUsdt + L.totalPendingBonusesUsdt
+            + L.totalLockedYieldUsdt + L.totalPendingPrincipalDebt;
+
+        bnbAssets = L.liquidBufferBnb + L.protocolRevenuePoolBnb + L.totalPendingYieldBnb
+            + L.totalPendingBonusesBnb + L.totalPendingPrincipalBnb + L.totalLockedYieldBnb + L.reservedExtraBnb
+            + L.principalInYieldBnb + L.reserveFundBnb;
+        bnbLiabilities = L.totalBnbPrincipal + L.totalPendingPrincipalBnb + L.totalPendingYieldBnb
+            + L.totalPendingBonusesBnb + L.totalLockedYieldBnb + L.totalPendingPrincipalDebtBnb;
+
+        solvent = usdtAssets >= usdtLiabilities && bnbAssets >= bnbLiabilities;
+    }
+
+    /// @notice Exit penalty for a stake: the greater of 2% of remaining principal and referral already paid.
+    function getExitPenalty(address user, uint256 index) external view returns (uint256) {
+        return YieldEngine.exitPenalty(L, user, index);
+    }
+
     function getBnbUsdtPrice() external view returns (uint256) {
         return YieldEngine.readPrice(_env());
     }
@@ -321,7 +412,16 @@ contract AltexeraSecureVault is ReentrancyGuard {
     function structuralTurnover(address user) external view returns (uint256) { return L.structuralTurnover[user]; }
     function lastVestedIndex(address user) external view returns (uint256) { return L.lastVestedIndex[user]; }
     function lastPaidIndex(address user) external view returns (uint256) { return L.lastPaidIndex[user]; }
+    function lastProcessedIndex(address user) external view returns (uint256) { return L.lastProcessedIndex[user]; }
+    function lastCoveredIndex(address user, bool isBnb) external view returns (uint256) {
+        return L.lastCoveredIndex[user][isBnb];
+    }
+    function lastAccruedDay(address user) external view returns (uint256) { return L.lastAccruedDay[user]; }
     function pendingPrincipalBnb(address user) external view returns (uint256) { return L.pendingPrincipalBnb[user]; }
+    function pendingPrincipalDebt(address user) external view returns (uint256) { return L.pendingPrincipalDebt[user]; }
+    function pendingPrincipalDebtBnb(address user) external view returns (uint256) { return L.pendingPrincipalDebtBnb[user]; }
+    function reservedExtraUsdt() external view returns (uint256) { return L.reservedExtraUsdt; }
+    function reservedExtraBnb() external view returns (uint256) { return L.reservedExtraBnb; }
     function usdtEarning() external view returns (uint256) { return L.usdtEarning; }
     function bnbEarning() external view returns (uint256) { return L.bnbEarning; }
     function usdtMinLoad() external view returns (uint256) { return L.usdtMinLoad; }

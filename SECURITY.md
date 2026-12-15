@@ -25,8 +25,8 @@ The mathematical yield accrual and settlement logic has been verified; however, 
 
 If any of these do not match, the non-custodial claim does not hold.
 
-### 2. That you can always exit
-If Aave cannot pay out (a market at 100% utilisation, or a pause), `closeStake`, `processPayouts`, and `emergencyWithdraw` all revert until liquidity returns. Your principal is not lost, but it is stuck.
+### 2. That an exit always settles
+If Aave cannot pay out (a market at 100% utilisation, or a pause), `closeStake`, `processPayouts`, and `emergencyWithdraw` no longer revert. They pay what liquidity exists — the 20% buffer first — and record the remainder in `pendingPrincipalDebt` (or `pendingPrincipalDebtBnb`). The deferred amount is released by the permissionless `claimPendingPrincipal()` once liquidity returns. Your principal is not lost, but the deferred part cannot be paid until Aave resumes.
 
 ### 3. Any yield at all
 Every daily rate is a **band**. The floor is paid only if the pool plus the reserve can cover it. Otherwise the gap is recorded as `unfundedYield`, an IOU that is paid only if more money arrives. `awaitingUsdt()` / `awaitingBnb()` **do not include** this IOU.

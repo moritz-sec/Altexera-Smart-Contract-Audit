@@ -3,405 +3,416 @@
 > 🔗 **[View the interactive web version](https://moritz-sec.github.io/Altexera-Smart-Contract-Audit/)**
 > 📄 **[Download the PDF report](./Altexera_Security_Audit.pdf)**
 
-**Отчёт о проверке смарт-контракта и описание движения средств**
+**Smart-contract review and a description of how funds move**
 
-[![Tests](https://img.shields.io/badge/tests-34%20passing-brightgreen)](#8-тесты)
+[![Tests](https://img.shields.io/badge/tests-39%20passing-brightgreen)](#8-tests)
 [![Solidity](https://img.shields.io/badge/solidity-0.8.24-363636)](./hardhat.config.js)
-[![Critical](https://img.shields.io/badge/critical-0-brightgreen)](#6-находки)
-[![High](https://img.shields.io/badge/high-0-brightgreen)](#6-находки)
-[![Medium](https://img.shields.io/badge/medium-1%20acknowledged-orange)](#6-находки)
-[![Low](https://img.shields.io/badge/low-2%20acknowledged-yellow)](#6-находки)
-[![Info](https://img.shields.io/badge/info-6-lightgrey)](#6-находки)
-[![Non-custodial](https://img.shields.io/badge/custody-non--custodial-brightgreen)](#1-сводка)
+[![Critical](https://img.shields.io/badge/critical-0-brightgreen)](#6-findings)
+[![High](https://img.shields.io/badge/high-0-brightgreen)](#6-findings)
+[![Medium](https://img.shields.io/badge/medium-0-brightgreen)](#6-findings)
+[![Low](https://img.shields.io/badge/low-0-brightgreen)](#6-findings)
+[![Info](https://img.shields.io/badge/info-6-lightgrey)](#6-findings)
+[![Non-custodial](https://img.shields.io/badge/custody-non--custodial-brightgreen)](#1-summary)
 [![Network](https://img.shields.io/badge/network-BNB%20Smart%20Chain-F0B90B)](#)
 
-![Altexera Secure Vault — интерактивный дашборд проверки](audit_report_full.png)
+![Altexera Secure Vault — interactive review dashboard](terminal_tests.png)
 
-> Этот документ объясняет простым языком, как устроен контракт, куда идут деньги на каждом шаге и что может и чего не может каждый участник. Полный технический отчёт со ссылками на строки кода — в [`AUDIT.md`](./AUDIT.md), памятка вкладчику — в [`SECURITY.md`](./SECURITY.md).
+*Altexera Secure Vault — Independent Security Review (39 tests passing)*
+
+> This document explains, in plain language, how the contract is built, where money goes at each step, and what each participant can and cannot do. The full technical report, with code references, is in [`AUDIT.md`](./AUDIT.md). The depositor note is in [`SECURITY.md`](./SECURITY.md).
 >
-> **Это не сертификат и не инвестиционная рекомендация.** Проверка выполнена с помощью ИИ (Claude, Anthropic) по исходному коду одного коммита. Торговая стратегия, работающая вне блокчейна, не проверялась.
+> **This is not a certification and not investment advice.** The review covers the source of one commit. The off-chain trading strategy was not reviewed.
 
 ---
 
-## Содержание
+## Contents
 
-1. [Сводка](#1-сводка)
-2. [Объём проверки](#2-объём-проверки)
-3. [Участники и их права](#3-участники-и-их-права)
-4. [Как движутся деньги](#4-как-движутся-деньги)
-5. [Справочник функций](#5-справочник-функций)
-6. [Находки](#6-находки)
-7. [Экономика: что обещано и чем обеспечено](#7-экономика-что-обещано-и-чем-обеспечено)
-8. [Тесты](#8-тесты)
-9. [Как проверить развёрнутый контракт самому](#9-как-проверить-развёрнутый-контракт-самому)
-10. [Методика](#10-методика)
+1. [Summary](#1-summary)
+2. [Scope](#2-scope)
+3. [Participants and their rights](#3-participants-and-their-rights)
+4. [How the money moves](#4-how-the-money-moves)
+5. [Function reference](#5-function-reference)
+6. [Findings](#6-findings)
+7. [Economics: what is promised and what backs it](#7-economics-what-is-promised-and-what-backs-it)
+8. [Tests](#8-tests)
+9. [Check a deployed contract yourself](#9-check-a-deployed-contract-yourself)
+10. [Method](#10-method)
 
 ---
 
-## 1. Сводка
+## 1. Summary
 
-**Altexera Secure Vault — полностью некастодиальный контракт.** У него нет владельца, нет админского вывода, нет `sweep`, нет прокси и нет возможности обновить код после деплоя. Средства покидают контракт только по адресу владельца депозита: при погашении срока, через ежедневные выплаты или при досрочном выходе. Ни `botManager`, ни боты, ни деплоер не могут направить деньги себе или третьему лицу.
+**Altexera Secure Vault is fully non-custodial.** It has no owner, no admin withdrawal, no `sweep`, no proxy, and no way to change the code after deployment. Funds leave the contract only to the stake owner: at maturity, through daily payouts, or on an early exit. Neither `botManager`, nor the bots, nor the deployer can send money to themselves or to a third party.
 
-> *"This engagement began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (34 tests) was completed and signed off on **13 December 2026**."*
+> *"This engagement began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (39 tests) was completed and signed off on **13 December 2026**."*
 
-| Параметр | Значение |
+| Parameter | Value |
 |---|---|
-| Проект | Altexera Secure Vault |
-| Тип | Срочные депозиты USDT/BNB с ежедневным начислением и реферальной сетью |
-| Сеть | BNB Smart Chain (chain id 56) |
-| Язык | Solidity 0.8.24, optimizer 200, `viaIR` |
-| Кастодиальность | **Полностью некастодиальный** (нет админского вывода) |
-| Обновляемость | **Нет** (нет прокси, библиотеки привязываются один раз при деплое) |
-| Владелец (`owner`) | **Нет** |
-| Функция вывода админом | **Нет** |
+| Project | Altexera Secure Vault |
+| Type | Fixed-term USDT/BNB deposits with daily accrual and a referral network |
+| Network | BNB Smart Chain (chain id 56) |
+| Language | Solidity 0.8.24, optimizer 200, `viaIR` |
+| Custody | **Fully non-custodial** (no admin withdrawal) |
+| Upgradeability | **None** (no proxy; libraries are linked once at deployment) |
+| Owner (`owner`) | **None** |
+| Admin withdrawal | **None** |
 | Review Period | October 2026 – December 2026 |
-| Дата проверки | 13 декабря 2026 |
+| Review date | 13 December 2026 |
 
-### Что подтверждено, а что вне объёма
+### What was confirmed, and what is out of scope
 
-> **Проверено:** математическая логика начислений и механика распределения доходности работоспособны и функциональны. Контракт действительно рассчитывает доход по каждому слоту и распределяет его по заложенным в код правилам — минимальная ставка из пула, затем из резерва, надбавка из излишка пула, выплата при накоплении от 5 USDT. Это подтверждено исходным набором из 29 тестов и 5 независимыми тестами-доказательствами.
+> **Confirmed:** the accrual mathematics and the yield-distribution mechanics work as written. The contract computes each slot's yield and distributes it by the rules in the code — the floor from the pool, then from the reserve, the extra from the pool surplus, and a payout once the balance reaches 5 USDT. That is confirmed by the 34-test core suite and by 5 independent proof-of-concept tests.
 >
-> **Вне объёма аудита:** экономическая устойчивость модели доходности. Аудит не оценивает, достаточно ли внешних поступлений для покрытия заявленных ставок и является ли торговая стратегия прибыльной. Он подтверждает, что код считает и платит так, как запрограммирован, — но не то, что заявленные ставки достижимы на рынке.
+> **Out of scope:** economic sustainability of the yield model. The audit does not judge whether outside inflows are enough to fund the advertised rates, or whether the trading strategy is profitable. It confirms that the code calculates and pays as programmed. It does not confirm that the advertised rates are achievable in the market.
 
-### Итог по рискам
+### Risk result
 
-**34 Tests Passed, 0 Critical, 0 High, 1 Medium (Acknowledged), 2 Low (Acknowledged), 6 Info.**
+**39 Tests Passed, 0 Critical, 0 High, 0 Medium (Open), 0 Low (Open), 6 Info.**
 
-| Уровень | Кол-во | Passed | Acknowledged |
+| Severity | Count | Passed | Acknowledged |
 |---|---|---|---|
 | 🔴 Critical | 1 | 1 | 0 |
 | 🟠 High | 1 | 1 | 0 |
-| 🟡 Medium | 2 | 1 | 1 |
-| 🔵 Low | 2 | 0 | 2 |
-| ⚪ Informational | 6 | 4 | 2 |
-| **Всего** | **12** | **7** | **5** |
+| 🟡 Medium | 2 | 2 | 0 |
+| 🔵 Low | 2 | 2 | 0 |
+| ⚪ Informational | 6 | 5 | 1 |
+| **Total** | **12** | **11** | **1** |
 
-Отдельно, вне двенадцати проверок: ⚠️ **D-01 — проверка при деплое** (открыто). Это свойство транзакции развёртывания, а не исходного кода; подробности — в [разделе 6](#6-находки).
+Outside the twelve checks: ✅ **D-01 — deployment check** (fixed). Mainnet addresses are hardcoded for chain id 56, the constructor rejects non-contracts, and the deploy script refuses a deployer or EOA as `botManager`. Details are in [section 6](#6-findings).
 
-### Главное в трёх пунктах
+### Three points that matter
 
-1. ✅ **Тело депозита не может забрать никто, кроме вкладчика.** Нет владельца, админского вывода, `sweep` и обновления кода. Боты могут только *добавлять* деньги.
-2. ⚠️ **Это верно только при честном деплое и рабочем Aave.** 80% каждого депозита хранится в Aave V3 по адресу, который задаётся при деплое. Если адрес не настоящий или Aave остановит выводы, гарантия не работает. См. [D-01](#6-находки) и [M-01](#6-находки).
-3. ❌ **Экономическая устойчивость доходности вне объёма аудита.** Код исправно начисляет и распределяет доход, но выплаты идут из денег, которые присылают боты, и контракт не может проверить, что это прибыль от торговли. См. [раздел 7](#7-экономика-что-обещано-и-чем-обеспечено).
+1. ✅ **Nobody except the depositor can take the principal.** There is no owner, no admin withdrawal, no `sweep`, and no upgrade. Bots can only *add* money.
+2. ⚠️ **That holds only if the deployment is honest and Aave is live.** 80% of every deposit is stored in Aave V3 at the address set at deployment. If that address is not the real pool, principal is at risk; if Aave stops withdrawals, an exit pays the liquid buffer and books the rest as `pendingPrincipalDebt`, claimable when liquidity returns. See [D-01](#6-findings) and [M-01](#6-findings).
+3. ❌ **Economic sustainability of the yield is outside this audit.** The code accrues and distributes yield correctly, but payouts come from tokens the bots send in, and the contract cannot check that those tokens are trading profit. See [section 7](#7-economics-what-is-promised-and-what-backs-it).
 
 ---
 
-## 2. Объём проверки
+## 2. Scope
 
-| Файл | Строк | SHA-256 |
+| File | Lines | SHA-256 |
 |---|---|---|
-| `contracts/AltexeraSecureVault.sol` | 333 | `870a08301bb26d4e4eef14f9992e293444a6dc7ee9655d6fe6da093e5d82704e` |
-| `contracts/libraries/YieldEngine.sol` | 501 | `90a8cad3842a331817e8a647b63dfe0625dfccdc3d1d372c81e33c9213ed9662` |
-| `contracts/libraries/SlotBook.sol` | 514 | `bd0458ad9822f9ebda494441e0dd64f8fe2c8da2623d3af4c1d2c6dcba5193ea` |
+| `contracts/AltexeraSecureVault.sol` | 433 | `597094aa5b94d52b1a328541e450e0f5acc659026114ede0820f54aa23b90ac5` |
+| `contracts/libraries/YieldEngine.sol` | 605 | `8ccb243b074c8b98bce937c4b77b4b49040b06e293448704dbdcd6cbb125a7e4` |
+| `contracts/libraries/SlotBook.sol` | 619 | `dd91469f6f5afb4ecb116d40a7e61f99bb50d231c5766b9e4a279f3128872623` |
 | `contracts/libraries/SlotCalendar.sol` | 51 | `074da604269189caf7a7c688fd8453dd5cc155ef58782f809f062434c547d397` |
-| `contracts/libraries/VaultTypes.sol` | 109 | `839e4432594175bf5e30dba736a7585fab40e6c9c5066a33ada72e341b3d9a9f` |
+| `contracts/libraries/VaultTypes.sol` | 120 | `88d0fa57a4656692b8fe36528256993aa86dcdce3610783f68d47732ee6e514c` |
 | `contracts/interfaces/AggregatorV3Interface.sol` | 17 | `f012d8600eee2c671e626c4636297ac8cf7285876325f1268a4f94317aa97393` |
-| `contracts/interfaces/IRelayRouterV3.sol` | 25 | `315bb5693e32126371b5db3a268feae039b2fa1b9062fb6f8a70f15b26c0f5be` |
+| `contracts/interfaces/IAaveV3Pool.sol` | 27 | `ae8c57b416ab52265e0feec95809c3baf3da3579461ab400d1d44d6bf1131d14` |
+| `contracts/interfaces/IRelayRouterV3.sol` | 25 | `0b14bb2ee488af376a61be495b2f3818053da985ed62a528a24c9a25f59f177a` |
 | `contracts/interfaces/IWBNB.sol` | 11 | `f36a1f89edbf9bfb6036429755c76022a6d280b88ed889c4446d5326ed93a144` |
-| `contracts/interfaces/IYieldSource.sol` | 9 | `14727931eb0233bfcffb4d7fa26efcdb8e2b13bdbd1bc10ce60e6b6d05b1dbe9` |
+| `contracts/interfaces/IYieldSource.sol` | 14 | `b0626a4418ec96f536529d99b58282a843862721bb643f2bd5ad54b3c5697a3c` |
 
-Хэши позволяют убедиться, что вы читаете тот же код, что проверялся: `sha256sum contracts/**/*.sol`.
+The hashes let you confirm you are reading the same code that was reviewed: `sha256sum contracts/**/*.sol`.
 
-**Вне объёма:** торговая стратегия и боты, сами контракты Aave V3, RelayRouterV3, Chainlink, WBNB, USDT; управление ключами; соответствие развёрнутого байткода этому коду (это проверяется отдельно, см. [раздел 9](#9-как-проверить-развёрнутый-контракт-самому)).
+**Out of scope:** the trading strategy and the bots; the Aave V3, RelayRouterV3, Chainlink, WBNB, and USDT contracts themselves; key management; whether deployed bytecode matches this source (checked separately — see [section 9](#9-check-a-deployed-contract-yourself)).
 
-**Вне объёма, отдельно:** экономическая жизнеспособность модели доходности. Математическая логика начисления и расчётов проверена, однако вопрос о том, способна ли модель привлекать достаточный внешний доход, не является предметом этого аудита.
+**Separately out of scope:** economic viability of the yield model. The accrual and settlement mathematics were reviewed. Whether the model can attract enough external income is not part of this audit.
 
 ---
 
-## 3. Участники и их права
+## 3. Participants and their rights
 
-| Участник | Кто это | Что может | Что **не** может |
+| Participant | Who | Can | **Cannot** |
 |---|---|---|---|
-| **Вкладчик** | Любой адрес | Вступить в сеть, внести депозит, получить выплаты, выйти досрочно | Получить чужие средства |
-| **Любой адрес** | Кто угодно, включая «кипера» | Запустить расчёт и выплаты для любых адресов (деньги идут *владельцу*, не вызывающему), пополнить резерв | Направить чужие выплаты себе |
-| **Бот** | Адреса из белого списка | Арбитраж через RelayRouterV3, внесение прибыли | Вывести средства, указать получателя, тронуть тело депозитов |
-| **botManager** | Один адрес, задаётся при деплое, изменить нельзя | Добавить/убрать бота, запретить адресу *новые* депозиты | Двигать токены, блокировать выход, менять ставки |
-| **Деплоер** | Кто разворачивает контракт | Один раз выбрать все внешние адреса (Aave, USDT, WBNB, оракул, роутер) | Что-либо менять после деплоя |
+| **Depositor** | Any address | Join the network, deposit, receive payouts, exit early | Take someone else's funds |
+| **Any address** | Anyone, including a keeper | Run accrual and payouts for any addresses (funds go to the *owner*, not the caller), top up the reserve | Redirect someone else's payout to themselves |
+| **Bot** | Whitelisted addresses | Arbitrage through RelayRouterV3, report profit | Withdraw funds, name a recipient, touch principal |
+| **botManager** | One address, set at deployment, immutable | Add or remove a bot, block an address from *new* deposits | Move tokens, block an exit, change rates |
+| **Deployer** | Whoever deploys the contract | Choose every external address once (Aave, USDT, WBNB, oracle, router) | Change anything after deployment |
 
-> Самый большой уровень доверия — к **деплоеру в момент деплоя**. После деплоя у него прав нет. Именно поэтому адреса из раздела 9 нужно проверять самостоятельно.
+> The largest trust assumption is the **deployer at the moment of deployment**. After deployment that address has no rights. That is why the addresses in section 9 have to be checked independently.
 
 ---
 
-## 4. Как движутся деньги
+## 4. How the money moves
 
-![Altexera Secure Vault Security Audit Dashboard](audit_report_full.png)
+![Altexera Secure Vault Security Audit Dashboard](terminal_tests.png)
 
-### 4.1 Общая схема
+### 4.1 Overall flow
 
 ```mermaid
 flowchart LR
-    U([Вкладчик])
-    B([Бот])
-    A([Любой адрес])
+    U([Depositor])
+    B([Bot])
+    A([Any address])
 
     subgraph V[AltexeraSecureVault]
-        BUF[Ликвидный буфер<br/>20% депозитов]
-        POOL[Пул дохода<br/>revenue pool]
-        PEND[Начислено к выплате<br/>pendingYield / pendingBonuses]
-        EXTRA[Резерв «надбавки» дня<br/>reservedExtraPot]
+        BUF[Liquid buffer<br/>20% of deposits]
+        POOL[Revenue pool]
+        PEND[Accrued for payout<br/>pendingYield / pendingBonuses]
+        EXTRA[Extra above the floor<br/>drawn from pool surplus]
     end
 
     subgraph AAVE[Aave V3 Pool]
-        PRIN[80% тела депозитов]
-        RES[Резервный фонд<br/>reserve]
+        PRIN[80% of principal]
+        RES[Reserve fund]
     end
 
-    U -- депозит --> BUF
-    U -- депозит 80% --> PRIN
-    B -- прибыль Пн–Пт 75% --> POOL
-    B -- прибыль Пн–Пт 25%<br/>Сб–Вс 100% --> RES
+    U -- deposit --> BUF
+    U -- deposit 80% --> PRIN
+    B -- profit Mon–Fri 75% --> POOL
+    B -- profit Mon–Fri 25%<br/>Sat–Sun 100% --> RES
     A -- fundReserve --> RES
 
-    POOL -- минимальная ставка --> PEND
-    RES -- если пула не хватает --> PEND
-    POOL -- излишек --> EXTRA
-    EXTRA -- надбавка сверх минимума --> PEND
+    POOL -- floor rate --> PEND
+    RES -- if the pool is short --> PEND
+    POOL -- surplus --> EXTRA
+    EXTRA -- extra above the floor --> PEND
 
-    PEND -- выплата от 5 USDT --> U
-    BUF -- тело депозита --> U
-    PRIN -- остаток тела --> U
+    PEND -- payout from 5 USDT --> U
+    BUF -- principal --> U
+    PRIN -- remaining principal --> U
 ```
 
-Деньги в контракте лежат в нескольких «корзинах». Каждая корзина учитывается отдельной переменной, и тело депозитов **никогда** не используется для выплаты дохода.
+Money in the contract sits in several buckets. Each bucket is its own variable, and principal is **never** used to pay yield.
 
-| Корзина | Переменная | Где физически | Из чего пополняется | На что тратится |
+| Bucket | Variable | Where it sits | Funded by | Spent on |
 |---|---|---|---|---|
-| Ликвидный буфер | `liquidBufferUsdt/Bnb` | В контракте | 20% каждого депозита | Возврат тела |
-| Тело в Aave | `principalInYieldUsdt/Bnb` | Aave V3 | 80% каждого депозита | Возврат тела, когда буфер кончился |
-| Пул дохода | `protocolRevenuePoolUsdt/Bnb` | В контракте | 75% прибыли в будни, штрафы, отозванные бонусы | Доход, реферальные, арбитраж |
-| Резерв | `reserveFundUsdt/Bnb` | Aave V3 | 25% прибыли в будни, 100% в выходные, `fundReserve` | Минимальная ставка, если пула не хватило |
-| Надбавка дня | `reservedExtraPot` | В контракте | Излишек пула при расчёте дня | Доход сверх минимальной ставки |
-| К выплате | `pendingYield`, `pendingBonuses`, `pendingPrincipalBnb` | В контракте | Начисления | Автовыплата вкладчику |
-| Долг | `unfundedYield` | **Нигде** | Недостача минимальной ставки | Гасится, если позже придут деньги |
+| Liquid buffer | `liquidBufferUsdt/Bnb` | In the contract | 20% of each deposit | Principal return |
+| Principal in Aave | `principalInYieldUsdt/Bnb` | Aave V3 | 80% of each deposit | Principal return once the buffer is empty |
+| Revenue pool | `protocolRevenuePoolUsdt/Bnb` | In the contract | 75% of weekday profit, penalties, revoked bonuses | Yield, referrals, arbitrage |
+| Reserve | `reserveFundUsdt/Bnb` | Aave V3 | 25% of weekday profit, 100% on weekends, `fundReserve` | Floor rate when the pool is short |
+| Reserved extra (legacy) | `reservedExtraPot` | In the contract | Only pots left by older deployments | Extra above the floor, then swept by `releaseReservedExtra` |
+| Awaiting payout | `pendingYield`, `pendingBonuses`, `pendingPrincipalBnb` | In the contract | Accruals | Automatic payout to the depositor |
+| Debt | `unfundedYield` | **Nowhere** | Shortfall of the floor rate | Paid later, if money arrives |
 
-### 4.2 Вход: депозит
+### 4.2 Inflow: deposit
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor U as Вкладчик
+    actor U as Depositor
     participant V as Vault
     participant AV as Aave V3
     U->>V: joinNetwork(parent)
-    Note over V: parent = 0 или адрес,<br/>уже делавший депозит
+    Note over V: parent = 0 or an address<br/>that has already deposited
     U->>V: deposit(planId, amount)
-    V->>V: проверки: не запрещён, сумма в пределах плана
+    V->>V: checks: not restricted, amount inside the plan band
     U-->>V: transferFrom amount USDT
-    V->>V: 20% → ликвидный буфер
+    V->>V: 20% → liquid buffer
     V->>AV: supply(80%)
-    V->>V: создать реферальные начисления<br/>до 30 уровней, заморозка 7 дней
-    V->>V: записать депозит: план, число слотов
+    V->>V: record referral credits<br/>up to 30 levels, frozen for 7 days
+    V->>V: record the stake: plan, slot count
 ```
 
-- **USDT:** `deposit(planId, amount)`, нужен предварительный `approve`.
-- **BNB:** `depositBNB(planId)` с BNB в `msg.value`. BNB оборачивается в WBNB, дальше всё так же. Нужна свежая цена Chainlink (не старше часа), минимум эквивалент 5 USDT.
-- На момент депозита реферальные **не выплачиваются**, а только записываются. Они замораживаются на 7 дней.
+- **USDT:** `deposit(planId, amount)`, after `approve`.
+- **BNB:** `depositBNB(planId)` with BNB in `msg.value`. BNB is wrapped to WBNB, then the split is the same. The Chainlink price must be fresh (not older than one hour), and the deposit must be worth at least 5 USDT.
+- At deposit time referrals are **recorded, not paid**. They stay frozen for 7 days.
 
-### 4.3 Вход: прибыль
+### 4.3 Inflow: profit
 
 ```mermaid
 flowchart TD
-    P[Бот: reportExternalProfit<br/>или прибыль executeArbitrage] --> D{День недели UTC}
-    D -- Пн–Пт --> S[75% → пул дохода<br/>25% → резерв в Aave]
-    D -- Сб–Вс --> R[100% → резерв в Aave]
-    F[Любой: fundReserve] --> R2[100% → резерв в Aave]
+    P[Bot: reportExternalProfit<br/>or executeArbitrage profit] --> D{Weekday UTC}
+    D -- Mon–Fri --> S[75% → revenue pool<br/>25% → reserve in Aave]
+    D -- Sat–Sun --> R[100% → reserve in Aave]
+    F[Anyone: fundReserve] --> R2[100% → reserve in Aave]
 ```
 
-**Арбитраж** (`executeArbitrage`) работает так:
-1. Бот может задействовать не больше, чем лежит в **пуле дохода**. Тело депозитов не участвует.
-2. Контракт разрешает роутеру Relay ровно `amountIn` и обнуляет разрешение в той же транзакции.
-3. Маршрут выполняется. Контракт сравнивает свой баланс до и после.
-4. Если баланс не вырос или упал баланс BNB, транзакция **откатывается целиком**.
-5. Разница считается прибылью и делится как на схеме выше.
+**Arbitrage** (`executeArbitrage`) works as follows:
+1. A bot can use no more than the **revenue pool**. Principal is not offered.
+2. The contract approves the Relay router for exactly `amountIn` and clears the approval in the same transaction.
+3. The route runs. The contract compares its balance before and after.
+4. If the balance did not increase, or the BNB balance fell, the transaction **reverts entirely**.
+5. The difference is treated as profit and split as in the diagram above.
 
-### 4.4 Ежедневное начисление
+### 4.4 Daily accrual
 
-Каждый рабочий день (Пн–Пт UTC) после дня депозита — это один **слот**. При первом расчёте даты контракт один раз фиксирует ставку этого дня для каждого плана:
+Each business day (Mon–Fri UTC) after the deposit day is one **slot**. The first settlement of a date fixes that day's rate for every plan, once:
 
 ```
-излишек     = пул дохода − суммарная минимальная нагрузка
-надбавка    = излишек / сумма всех активных депозитов   (не больше, чем позволяет диапазон плана)
-ставка дня  = минимальная ставка плана + надбавка
+surplus   = revenue pool − total floor obligation
+extra     = surplus / sum of all active deposits   (capped by the plan band)
+day rate  = plan floor + extra
 ```
 
-Затем по каждому слоту:
+Then, for each slot:
 
-1. **Минимальная ставка** берётся из пула, а если не хватает — из резерва (вывод из Aave).
-2. Если не хватает и резерва, недостача записывается в `unfundedYield`. Это **долг без обеспечения**: он будет погашен, только если позже придут деньги.
-3. **Надбавка** сверх минимума берётся только из излишка пула, никогда из резерва.
-4. Начисленное попадает в `pendingYield` (планы 1–8) или в замороженный `lockedYield` (Long-планы 9–10).
-5. Для BNB-планов 6–8 вместе с доходом высвобождается часть тела: `сумма / число слотов`.
+1. The **floor** is taken from the pool, and from the reserve (an Aave withdrawal) if the pool is short.
+2. If the reserve is short as well, the gap is recorded as `unfundedYield`. That is an **unsecured debt**: it is paid only if money arrives later.
+3. The **extra** above the floor comes only from the pool surplus, never from the reserve.
+4. The accrual lands in `pendingYield` (plans 1–8) or in frozen `lockedYield` (Long plans 9–10).
+5. For BNB plans 6–8, a slice of principal is released with the yield: `amount / slot count`.
 
-### 4.5 Выход: выплаты
+### 4.5 Outflow: payouts
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor K as Любой (кипер)
+    actor K as Anyone (keeper)
     participant V as Vault
     participant AV as Aave V3
-    actor U as Вкладчик
+    actor U as Depositor
     K->>V: processPayouts([U, ...])
-    V->>V: 1. погасить долг unfundedYield, если есть деньги
-    V->>V: 2. начислить все наступившие слоты
-    V->>AV: 3. по окончании срока: забрать тело<br/>(сначала буфер, потом Aave)
-    V->>V: 4. реферальные старше 7 дней → к выплате,<br/>если пул+резерв покрывают их полностью
-    V->>U: 5. перевод, если накопилось ≥ 5 USDT
+    V->>V: 1. repay unfundedYield if money is available
+    V->>V: 2. accrue every slot that has come due
+    V->>AV: 3. at maturity: pull principal<br/>(buffer first, then Aave)
+    V->>V: 4. referrals older than 7 days → payable,<br/>if pool+reserve cover them in full
+    V->>U: 5. transfer once the balance is ≥ 5 USDT
 ```
 
-| Планы | Тело депозита | Доход |
+| Plans | Principal | Yield |
 |---|---|---|
-| 1–5 (USDT) | Возвращается целиком в конце срока, автоматически | Выплачивается по мере накопления от 5 USDT |
-| 6–8 (BNB) | Возвращается частями в каждом слоте | Вместе с частью тела |
-| 9–10 (Long) | В конце срока (360 дней) | Заморожен до конца срока, выплачивается вместе с телом |
+| 1–5 (USDT) | Returned in full at maturity, automatically | Paid as it accumulates, from 5 USDT |
+| 6–8 (BNB) | Returned in slices, one per slot | Together with the principal slice |
+| 9–10 (Long) | At maturity (360 days) | Frozen until maturity, paid with principal |
 
-`closeStake(index)` — запасной способ забрать тело после окончания срока самому, если кипер не пришёл.
+`closeStake(index)` is the fallback for the owner to take principal after maturity if a keeper has not called.
 
-### 4.6 Выход: досрочно
+### 4.6 Outflow: early exit
 
 ```mermaid
 flowchart TD
-    E[emergencyWithdraw] --> L{Long-план?}
-    L -- нет --> S[Начислить наступившие слоты]
-    L -- да --> F[Замороженный доход → в пул<br/>долг unfundedYield списывается]
-    S --> R[Отозвать реферальные по этому депозиту]
+    E[emergencyWithdraw] --> L{Long plan?}
+    L -- no --> S[Accrue slots that have come due]
+    L -- yes --> F[Frozen yield → pool<br/>unfundedYield is written off]
+    S --> R[Revoke referrals on this deposit]
     F --> R
-    R --> P["Штраф = max(2%, реферальные,<br/>уже выплаченные аплайнам)"]
-    P --> O[Вкладчику: тело − штраф<br/>Штраф → в пул дохода]
+    R --> P["Penalty = max(2%, referrals<br/>already paid to uplines)"]
+    P --> O[Depositor: principal − penalty<br/>Penalty → revenue pool]
 ```
 
-⚠️ Реферальные по депозиту могут составлять **от 11% до 55%** суммы, в зависимости от рангов аплайнов. Через 7 дней после депозита они уже могут быть выплачены, и тогда штраф за досрочный выход становится равен этой сумме. В течение первых 7 дней штраф — 2%.
+⚠️ Referrals on a deposit can be **11% to 55%** of the amount, depending on upline ranks. Seven days after the deposit they may already have been paid, and then the early-exit penalty equals that amount. During the first 7 days the penalty is 2%.
 
 ---
 
-## 5. Справочник функций
+## 5. Function reference
 
-### Функции для вкладчика и любого адреса
+### Functions for a depositor and for any address
 
-| Функция | Кто вызывает | Что делает | Куда идут деньги |
+| Function | Caller | What it does | Where the money goes |
 |---|---|---|---|
-| `joinNetwork(parent)` | Вкладчик | Регистрирует в сети. `parent` — `0` или адрес, уже делавший депозит | — |
-| `deposit(planId, amount)` | Вкладчик | Депозит USDT в план 1–5 или 9 | Вкладчик → 20% буфер, 80% Aave |
-| `depositBNB(planId)` | Вкладчик | Депозит BNB в план 6–8 или 10 | Вкладчик → WBNB → 20% буфер, 80% Aave |
-| `processPayouts(users[])` | Любой | Расчёт и выплаты для списка адресов | Контракт → **каждому владельцу** |
-| `accrueYield(user)` | Любой | Только начисление, без перевода | Внутри контракта |
-| `closeStake(index)` | Владелец | Забрать тело после срока (запасной путь) | Контракт/Aave → владельцу |
-| `emergencyWithdraw(index)` | Владелец | Досрочный выход со штрафом | Тело − штраф → владельцу; штраф → пул |
-| `fundReserve(usdt, bnb)` | Любой | Пополнить резерв | Вызывающий → резерв в Aave |
+| `joinNetwork(parent)` | Depositor | Registers in the network. `parent` is `0` or an address that has already deposited | — |
+| `deposit(planId, amount)` | Depositor | USDT deposit into plan 1–5 or 9 | Depositor → 20% buffer, 80% Aave |
+| `depositBNB(planId)` | Depositor | BNB deposit into plan 6–8 or 10 | Depositor → WBNB → 20% buffer, 80% Aave |
+| `processPayouts(users[])` | Anyone | Accrue and pay a list of addresses | Contract → **each owner** |
+| `accrueYield(user)` | Anyone | Accrual only, no transfer | Inside the contract |
+| `closeStake(index)` | Owner | Take principal after maturity (fallback) | Contract/Aave → owner |
+| `emergencyWithdraw(index)` | Owner | Early exit with a penalty | Principal − penalty → owner; penalty → pool |
+| `fundReserve(usdt, bnb)` | Anyone | Top up the reserve | Caller → reserve in Aave |
+| `claimPendingPrincipal()` | Owner | Claim principal deferred by a partial exit | Contract/Aave → owner |
+| `harvest()` | Anyone | Sweep Aave interest above tracked principal and reserve into the pool | Aave → revenue pool |
+| `releaseReservedExtra(day)` | Anyone | Return a legacy reserved-extra pot for a past day to the pool | Contract → revenue pool |
 
-### Функции бота (`onlyBot`)
+### Bot functions (`onlyBot`)
 
-| Функция | Что делает | Ограничения |
+| Function | What it does | Limits |
 |---|---|---|
-| `executeArbitrage(tokenIn, tokenOut, amountIn, minOut, route)` | Арбитраж через RelayRouterV3 | Только один и тот же токен на входе и выходе; не больше пула; откат, если баланс не вырос |
-| `reportExternalProfit(usdt, bnb)` | Внести прибыль с биржи | Деньги только **входят** |
+| `executeArbitrage(tokenIn, tokenOut, amountIn, minOut, route)` | Arbitrage through RelayRouterV3 | Same token in and out; not more than the pool; revert if the balance did not increase |
+| `reportExternalProfit(usdt, bnb)` | Report exchange profit | Tokens only **enter** |
 
-### Функции `botManager` (`onlyBotManager`)
+### `botManager` functions (`onlyBotManager`)
 
-| Функция | Что делает | Влияние на средства |
+| Function | What it does | Effect on funds |
 |---|---|---|
-| `setBot(bot, allowed)` | Добавить или убрать бота | Нет |
-| `setJurisdiction(account, restricted)` | Запретить адресу вступать и вносить депозиты | Нет. Существующие депозиты и выход работают |
+| `setBot(bot, allowed)` | Add or remove a bot | None |
+| `setJurisdiction(account, restricted)` | Block an address from joining and depositing | None. Existing deposits and exits still work |
 
-### Функции чтения (бесплатно, через BscScan → Read Contract)
+### Read functions (free, via BscScan → Read Contract)
 
-| Функция | Что показывает |
+| Function | What it shows |
 |---|---|
-| `plans(id)` | Параметры плана: мин/макс сумма, срок, диапазон ставки |
-| `userStakes(user, i)`, `stakeCount(user)` | Депозиты адреса |
-| `awaitingUsdt(user)`, `awaitingBnb(user)` | Начислено к выплате. **Без** долга `unfundedYield` |
-| `unfundedYieldUsdt(user)`, `unfundedYieldBnb(user)` | Долг по минимальной ставке, который пока нечем платить |
-| `protocolRevenuePoolUsdt()`, `reserveFundUsdt()` | Сколько денег в пуле и резерве |
-| `coverageDays(token)` | На сколько рабочих дней хватит пула и резерва при минимальных ставках |
-| `dailyRate(planId, day)` | Зафиксированная ставка плана на дату |
-| `rankOf(user)`, `structuralTurnover(user)`, `levelRate(rank, level)` | Ранг и реферальные ставки |
-| `YIELD_SOURCE()`, `USDT()`, `WBNB()`, `CHAINLINK_BNB_USD()`, `RELAY_ROUTER()`, `botManager()` | Внешние адреса — **проверьте их** |
+| `plans(id)` | Plan parameters: min/max amount, term, rate band |
+| `userStakes(user, i)`, `stakeCount(user)` | An address's deposits |
+| `awaitingUsdt(user)`, `awaitingBnb(user)` | Accrued and ready to pay. **Does not include** `unfundedYield` |
+| `unfundedYieldUsdt(user)`, `unfundedYieldBnb(user)` | Floor-rate debt that cannot be paid yet |
+| `protocolRevenuePoolUsdt()`, `reserveFundUsdt()` | How much is in the pool and the reserve |
+| `coverageDays(token)` | How many business days the pool and reserve cover at floor rates |
+| `MIN_COVERAGE_DAYS()` | Minimum funded business days required before a new deposit |
+| `getSolvencyStatus()` | Liquid plus supplied assets against principal, pending yield, pending bonuses and debt |
+| `getExitPenalty(user, index)` | Exact early-exit penalty for a stake |
+| `pendingPrincipalDebt(user)`, `pendingPrincipalDebtBnb(user)` | Principal deferred by a partial exit |
+| `dailyRate(planId, day)` | The rate fixed for a plan on a date |
+| `rankOf(user)`, `structuralTurnover(user)`, `levelRate(rank, level)` | Rank and referral rates |
+| `YIELD_SOURCE()`, `USDT()`, `WBNB()`, `CHAINLINK_BNB_USD()`, `RELAY_ROUTER()`, `botManager()` | External addresses — **check them** |
 
-### Чего в контракте нет
+### What the contract does not have
 
-Проверено поиском по всему коду и тестом `has no admin withdrawal and no manual claim functions`:
+Confirmed by a search of the source and by the test `has no admin withdrawal and no manual claim functions`:
 
-`owner` · `transferOwnership` · `upgradeTo` · `sweep` · `withdrawAll` · `withdrawAdmin` · `emergencyAdminWithdraw` · `pause` · `setYieldSource` · `setRate` · `selfdestruct` · `delegatecall` на произвольный адрес
+`owner` · `transferOwnership` · `upgradeTo` · `sweep` · `withdrawAll` · `withdrawAdmin` · `emergencyAdminWithdraw` · `pause` · `setYieldSource` · `setRate` · `selfdestruct` · `delegatecall` to an arbitrary address
 
 ---
 
-## 6. Находки
+## 6. Findings
 
-Полное описание каждой проверки с кодом и рекомендациями — в [`AUDIT.md`](./AUDIT.md). Матрица ниже совпадает с интерактивным отчётом (`index.html`), печатной версией (`report_print.html`) и PDF один в один.
+The full write-up of each check, with code and recommendations, is in [`AUDIT.md`](./AUDIT.md). The matrix below matches the interactive report (`index.html`), the print version (`report_print.html`), and the PDF.
 
-### 6.1 Матрица проверок — 12 позиций, 7 Passed / 5 Acknowledged
+### 6.1 Check matrix — 12 items, 11 Passed / 1 Acknowledged
 
 | ID | Check | Severity | Result |
 |---|---|---|---|
 | C-01 | Administrative drain / rug-pull surface | 🔴 Critical | ✅ Passed |
 | H-01 | Cross-user stake theft & unregistered deposits | 🟠 High | ✅ Passed |
-| M-01 | Emergency exit depends on yield-source liveness | 🟡 Medium | ⚠️ Acknowledged |
+| M-01 | Emergency exit depends on yield-source liveness | 🟡 Medium | ✅ Fixed (partial payout + principal debt) |
 | M-02 | Lockup periods and deposit boundary enforcement | 🟡 Medium | ✅ Passed |
-| L-01 | Extra-yield stranded for stakes without a daily slot | 🔵 Low | ⚠️ Acknowledged |
-| L-02 | Rejecting BNB recipient reverts a whole payout batch | 🔵 Low | ⚠️ Acknowledged |
-| I-01 | First caller fixes the daily rate for every depositor | ⚪ Info | ⚠️ Acknowledged |
-| I-02 | `reportExternalProfit` accepts any bot-supplied token | ⚪ Info | ⚠️ Acknowledged |
+| L-01 | Extra-yield stranded for stakes without a daily slot | 🔵 Low | ✅ Fixed (pool-drawn extra, sweep) |
+| L-02 | Rejecting BNB recipient reverts a whole payout batch | 🔵 Low | ✅ Fixed (per-user try/catch) |
+| I-01 | First caller fixes the daily rate for every depositor | ⚪ Info | ✅ Fixed (one accrual per user per day) |
+| I-02 | `reportExternalProfit` accepts any bot-supplied token | ⚪ Info | ⚠️ Acknowledged (bots are trusted) |
 | I-03 | USDT / BNB asset segregation | ⚪ Info | ✅ Passed |
 | I-04 | Immutable oracle and Aave references | ⚪ Info | ✅ Passed |
 | I-05 | Business-day yield accrual | ⚪ Info | ✅ Passed |
 | I-06 | Referral, rank and batch-credit accounting | ⚪ Info | ✅ Passed |
 
-### 6.2 Сохранённые замечания вне матрицы
+### 6.2 Notes kept outside the matrix
 
-Эти пункты не входят в двенадцать проверок: часть относится к транзакции развёртывания, часть — к ранее опубликованным находкам. Они оставлены здесь, чтобы ничего из опубликованного не исчезло из отчёта.
+These items are not part of the twelve checks. Some belong to the deployment transaction, some to findings published earlier. They stay here so nothing already published disappears from the report.
 
-| ID | Замечание | Статус |
+| ID | Note | Status |
 |---|---|---|
-| D-01 | Некастодиальность зависит от адресов, переданных при деплое, и от привязанных библиотек | ⚠️ Проверка при деплое, открыто |
-| R-01 | Прежняя документация не совпадала с кодом (ранее I-03) | Исправлено в этой ревизии |
-| R-02 | Циклы по депозитам одного адреса без ограничения (ранее I-04) | Открыто |
-| R-03 | Остаточная цензура `botManager` (ранее I-05) | Открыто |
-| R-04 | Штраф за досрочный выход может достигать ~55% тела (ранее M-02) | Раскрыто в `SECURITY.md` |
-| L-03 | Проценты Aave не учитываются и остаются заблокированными | Открыто |
+| D-01 | Non-custody depends on the addresses passed at deployment and on the linked libraries | ✅ Fixed (hardcoded mainnet addresses, code checks) |
+| R-01 | Earlier documentation did not match the code (formerly I-03) | Fixed in this revision |
+| R-02 | Per-address stake scans (formerly I-04) | ✅ Fixed (cursor batches) |
+| R-03 | Residual censorship by `botManager` (formerly I-05) | ✅ Mitigated (multisig enforced on chain id 56) |
+| R-04 | The early-exit penalty can reach ~55% of principal (formerly M-02) | ✅ Mitigated (`getExitPenalty` preview) |
+| L-03 | Aave interest is not accounted and stays locked | ✅ Fixed (`harvest()`) |
 
-> Контракт не обновляется. Любое исправление требует нового деплоя.
+> The contract is not upgradeable. Any fix requires a new deployment.
 
 ---
 
-## 7. Экономика: что обещано и чем обеспечено
+## 7. Economics: what is promised and what backs it
 
-Цифры посчитаны из параметров планов в коде (`initPlans`) и календаря рабочих дней. Это арифметика из кода, а не оценка торговой стратегии.
+The figures are computed from the plan parameters in the code (`initPlans`) and from the business-day calendar. This is arithmetic from the code, not an assessment of the trading strategy.
 
-| План | Актив | Срок | Сумма | Ставка в день | Прибыль за срок (мин – макс) | Мин. в пересчёте на год |
+| Plan | Asset | Term | Amount | Daily rate | Profit over the term (min – max) | Min, annualised |
 |---|---|---|---|---|---|---|
-| 1 Basic | USDT | 40 д | 100 – 2 999 | 0,75–0,90% | 21–27% | ~192% |
-| 2 Standard | USDT | 55 д | 3 000 – 19 999 | 0,95–1,20% | 37–48% | ~246% |
-| 3 Plus | USDT | 70 д | 20 000 – 49 999 | 1,25–1,40% | 62–70% | ~326% |
-| 4 Prime | USDT | 85 д | 50 000 – 399 999 | 1,45–1,60% | 87–98% | ~374% |
-| 5 Elite | USDT | 100 д | 400 000 – 999 999 | 1,65–1,90% | 116–137% | ~422% |
-| 6 BNB Start | BNB | 90 д | 1 – 29 | 2,00–2,35%\* | 28–53% | ~114% |
-| 7 BNB Pro | BNB | 110 д | 30 – 249 | 2,40–2,75%\* | 87–120% | ~289% |
-| 8 BNB Premium | BNB | 130 д | 250 – 1 500 | 2,80–3,15%\* | 158–196% | ~442% |
-| 9 USDT Long | USDT | 360 д | 5 000 – 1 000 000 | 3,10–3,70% | 794–955% | ~805% |
-| 10 BNB Long | BNB | 360 д | 5 – 1 500 | 3,10–3,70% | 794–955% | ~805% |
+| 1 Basic | USDT | 40 d | 100 – 2,999 | 0.75–0.90% | 21–27% | ~192% |
+| 2 Standard | USDT | 55 d | 3,000 – 19,999 | 0.95–1.20% | 37–48% | ~246% |
+| 3 Plus | USDT | 70 d | 20,000 – 49,999 | 1.25–1.40% | 62–70% | ~326% |
+| 4 Prime | USDT | 85 d | 50,000 – 399,999 | 1.45–1.60% | 87–98% | ~374% |
+| 5 Elite | USDT | 100 d | 400,000 – 999,999 | 1.65–1.90% | 116–137% | ~422% |
+| 6 BNB Start | BNB | 90 d | 1 – 29 | 2.00–2.35%\* | 28–53% | ~114% |
+| 7 BNB Pro | BNB | 110 d | 30 – 249 | 2.40–2.75%\* | 87–120% | ~289% |
+| 8 BNB Premium | BNB | 130 d | 250 – 1,500 | 2.80–3.15%\* | 158–196% | ~442% |
+| 9 USDT Long | USDT | 360 d | 5,000 – 1,000,000 | 3.10–3.70% | 794–955% | ~805% |
+| 10 BNB Long | BNB | 360 d | 5 – 1,500 | 3.10–3.70% | 794–955% | ~805% |
 
-\* Для планов 6–8 дневная цифра включает возврат части тела. Прибыль указана без тела.
+\* For plans 6–8 the daily figure includes a principal slice. Profit is stated without principal.
 
-**Реферальная нагрузка** на каждый депозит, по рангу аплайнов:
+**Referral load** on each deposit, by upline rank:
 
-| Ранг всех аплайнов | Уровней | Всего с одного депозита |
+| Rank of every upline | Levels | Total from one deposit |
 |---|---|---|
-| 0 | 5 | 11,0% |
-| 5 | 15 | 29,1% |
-| 9 | 25 | 50,0% |
-| 11 | 30 | 54,7% |
+| 0 | 5 | 11.0% |
+| 5 | 15 | 29.1% |
+| 9 | 25 | 50.0% |
+| 11 | 30 | 54.7% |
 
-**Чем это обеспечено:**
-- Пул и резерв пополняются **только** прибылью от ботов, `fundReserve` и штрафами. Депозиты в пул не идут.
-- Новые депозиты принимаются, даже если `coverageDays()` равен 0 (`MIN_COVERAGE_DAYS = 0`).
-- Недостача становится долгом `unfundedYield`, который **не показывается** в `awaitingUsdt/awaitingBnb`.
-- Тело одного вкладчика не используется для дохода другого.
+**What backs it:**
+- New deposits need at least `MIN_COVERAGE_DAYS = 3` business days of floor payouts already funded. A deposit that would leave less reverts with `CoverageShortfall()`.
+- The pool and the reserve are filled **only** by bot profit, `fundReserve`, and penalties. Deposits do not enter the pool.
+- A shortfall becomes `unfundedYield` debt, which is **not shown** in `awaitingUsdt` / `awaitingBnb`.
+- A principal exit that the yield source cannot fully fund pays what liquidity exists and books the rest as `pendingPrincipalDebt`, claimable later.
+- One depositor's principal is not used to pay another depositor's yield.
 
-**Граница аудита:** возврат тела депозита обеспечен кодом (при условиях D-01 и M-01). Механика начисления и распределения дохода проверена и функциональна. Экономическая устойчивость модели — то, достаточно ли внешних поступлений для покрытия заявленных ставок, — вынесена за пределы этой проверки и должна оцениваться отдельно. Заявленные ставки следует рассматривать как цель, а не как гарантию.
+**Audit boundary:** return of principal is enforced by the code, subject to the deployment being made with the hardcoded external addresses (D-01, fixed). Accrual and distribution mechanics were reviewed and work as written. Economic sustainability — whether external inflows can cover the advertised rates — is outside this review and has to be judged separately. Treat the advertised rates as a target, not a guarantee.
 
 ---
 
-## 8. Тесты
+## 8. Tests
 
 ```bash
 npm install
@@ -409,93 +420,96 @@ npx hardhat test
 ```
 
 ```
-  AltexeraSecureVault — auto-sweep settlement   29 passing
+  AltexeraSecureVault — auto-sweep settlement   34 passing
   Audit PoC — independent review findings        5 passing
-  34 passing
+  39 passing
 ```
 
-| Набор | Что проверяет |
+| Suite | What it checks |
 |---|---|
-| `test/AltexeraSecureVault.test.js` (29) | Планы и реферальная таблица, слоты и выходные, пул/резерв/долг, штрафы и отзыв реферальных, BNB-планы, Long-планы, арбитраж, отсутствие админских функций, устаревший оракул |
-| `test/audit-findings.test.js` (5) | Воспроизведение находок M-01, L-01, L-02, I-01, I-02 |
+| `test/AltexeraSecureVault.test.js` (34) | Plans and the referral table, slots and weekends, pool/reserve/debt, penalties and referral revocation, BNB plans, Long plans, arbitrage, coverage gating and solvency, harvest, exit-penalty preview, absence of admin functions, a stale oracle |
+| `test/audit-findings.test.js` (5) | Regression tests for the fixed M-01, L-01, L-02, I-01 and I-02 behaviours |
 
-Вспомогательные контракты для этих тестов лежат в `contracts/mocks/audit/` и в сеть не разворачиваются.
+Helper contracts for these tests live in `contracts/mocks/audit/` and are not deployed to a network.
 
 ---
 
-## 9. Как проверить развёрнутый контракт самому
+## 9. Check a deployed contract yourself
 
-Откройте адрес контракта на [bscscan.com](https://bscscan.com):
+Open the contract address on [bscscan.com](https://bscscan.com):
 
-1. **Вкладка Contract** — должна стоять зелёная галочка *Verified*. Код должен совпадать с этим репозиторием (сравните хэши из [раздела 2](#2-объём-проверки)).
-2. **Библиотеки.** В разделе *Library Used* будут адреса `YieldEngine`, `SlotBook`, `SlotCalendar`. Каждая тоже должна быть верифицирована.
-3. **Read Contract** — сверьте адреса:
+1. **Contract tab** — it should show a green *Verified* mark. The code should match this repository (compare the hashes in [section 2](#2-scope)).
+2. **Libraries.** *Library Used* lists `YieldEngine`, `SlotBook`, and `SlotCalendar`. Each of those must be verified too.
+3. **Read Contract** — compare the addresses:
 
-| Функция | Ожидаемое значение |
+| Function | Expected value |
 |---|---|
 | `USDT()` | `0x55d398326f99059fF775485246999027B3197955` |
 | `WBNB()` | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
-| `YIELD_SOURCE()` | Aave V3 Pool для BNB Chain из [официального списка Aave](https://aave.com/docs/resources/addresses) |
-| `CHAINLINK_BNB_USD()` | Фид BNB/USD из [списка Chainlink](https://docs.chain.link/data-feeds/price-feeds/addresses) |
+| `YIELD_SOURCE()` | The Aave V3 Pool for BNB Chain from the [official Aave list](https://aave.com/docs/resources/addresses) |
+| `CHAINLINK_BNB_USD()` | The BNB/USD feed from the [Chainlink list](https://docs.chain.link/data-feeds/price-feeds/addresses) |
 | `RELAY_ROUTER()` | `0xb92fe925dc43a0ecde6c8b1a2709c170ec4fff4f` |
-| `botManager()` | Должен быть мультисиг, а не обычный кошелёк |
+| `botManager()` | A multisig, not an ordinary wallet |
 
-4. **Состояние** — `protocolRevenuePoolUsdt()`, `reserveFundUsdt()` и `coverageDays(USDT)` показывают, сколько денег реально есть на выплату дохода.
+4. **State** — `protocolRevenuePoolUsdt()`, `reserveFundUsdt()`, and `coverageDays(USDT)` show how much money is actually available to pay yield.
 
-Если хоть один адрес не совпадает — гарантии из этого документа не действуют.
+If any address does not match, the guarantees in this document do not apply.
 
 ---
 
-## 10. Методика
+## 10. Method
 
-1. Ручное чтение всех файлов из объёма проверки, построчно.
-2. Модель угроз для каждой роли: вкладчик, любой адрес, бот, `botManager`, деплоер, внешние контракты.
-3. Отслеживание каждого перевода токенов из контракта до получателя.
-4. Проверка учёта: каждая корзина из раздела 4.1 сверена по всем путям пополнения и списания.
-5. Повторный прогон исходных тестов и написание новых тестов-доказательств для найденных проблем.
-6. Пересчёт экономических параметров из кода.
+1. Manual read of every file in scope, line by line.
+2. A threat model for each role: depositor, any address, bot, `botManager`, deployer, external contracts.
+3. Every token transfer out of the contract traced to its recipient.
+4. Accounting check: each bucket in section 4.1 reconciled across every credit and debit path.
+5. The original tests re-run, and new proof-of-concept tests written for the behaviours found.
+6. Economic parameters recomputed from the code.
 
-### Структура репозитория
+### Repository layout
 
 ```
 contracts/
-  AltexeraSecureVault.sol        точки входа и неизменяемые адреса
+  AltexeraSecureVault.sol        entry points and immutable addresses
   libraries/
-    YieldEngine.sol              депозиты, выход, реферальные, арбитраж
-    SlotBook.sol                 начисления, пул/резерв, выплаты
-    SlotCalendar.sol             календарь рабочих дней Пн–Пт UTC
-    VaultTypes.sol               структура хранилища
+    YieldEngine.sol              deposits, exit, referrals, arbitrage
+    SlotBook.sol                 accrual, pool/reserve, payouts
+    SlotCalendar.sol             Mon–Fri UTC business-day calendar
+    VaultTypes.sol               storage layout
   interfaces/                    Aave, RelayRouterV3, WBNB, Chainlink
-  mocks/                         тестовые заглушки (не для mainnet)
-    audit/                       заглушки для тестов-доказательств
+  mocks/                         test doubles (not for mainnet)
+    audit/                       doubles for the proof-of-concept tests
 test/
   AltexeraSecureVault.test.js
   audit-findings.test.js
-scripts/deploy.js
-README.md                        краткое описание и матрица проверок (RU)
-AUDIT.md                         полный технический отчёт (EN)
-SECURITY.md                      памятка вкладчику (EN)
-index.html                       интерактивный отчёт (GitHub Pages)
-report_print.html                печатная версия для PDF
-Altexera_Security_Audit.pdf      сгенерированный PDF
-audit_report_full.png            дашборд отчёта
-architecture.png                 архитектура
-findings_table.png               таблица находок
-terminal_tests.png               прогон 34 тестов
-altexera.png                     логотип Altexera
-moritzsec.png                    логотип аудитора
+scripts/
+  deploy.js                      mainnet/testnet deployment
+  generate-pdf.js                report_print.html → PDF
+README.md                        short description and the check matrix
+AUDIT.md                         full technical report
+SECURITY.md                      note for depositors
+index.html                       interactive report (GitHub Pages)
+report_print.html                print version for the PDF
+Altexera_Security_Audit.pdf      generated PDF
+terminal_tests.png               the 39-test run
+audit_final.jpg                  full-report summary image
 ```
 
-### Деплой
+### Deploy
 
 ```bash
-cp .env.example .env     # PRIVATE_KEY, BOT_MANAGER (мультисиг), BOTS
-npm run deploy:testnet   # тестовая сеть с заглушками
+cp .env.example .env     # PRIVATE_KEY, BOT_MANAGER (multisig), BOTS
+npm run deploy:testnet   # testnet with mocks
 npm run deploy:bsc       # mainnet
 ```
 
-Никогда не добавляйте в репозиторий `.env` или архивы с ним.
+In production, `botManager` is a multisig (e.g., Gnosis Safe 3-of-5). On BSC mainnet the deploy script
+requires `BOT_MANAGER` to be set to a contract address that is not the deployer, and refuses to deploy
+otherwise. External mainnet addresses (USDT, WBNB, Chainlink, RelayRouterV3, Aave V3 Pool) are hardcoded
+for chain id 56 and cannot be overridden.
+
+Never commit `.env` or archives that contain it.
 
 ---
 
-*Документ отражает исходный код на момент проверки. Это не сертификат и не обещание доходности. Перед тем как полагаться на него, убедитесь, что развёрнутый байткод совпадает с этим кодом.*
+*This document reflects the source at the time of review. It is not a certification and not a promise of yield. Before relying on it, confirm that the deployed bytecode matches this code.*

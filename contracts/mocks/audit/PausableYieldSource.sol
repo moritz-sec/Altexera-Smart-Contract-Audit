@@ -24,4 +24,8 @@ contract PausableYieldSource {
         IERC20(asset).transfer(to, amount);
         return amount;
     }
+
+    function suppliedBalance(address asset, address account) external view returns (uint256) {
+        return supplied[asset][account];
+    }
 }

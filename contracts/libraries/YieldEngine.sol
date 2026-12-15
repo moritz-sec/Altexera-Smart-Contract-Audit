@@ -5,6 +5,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {AggregatorV3Interface} from "../interfaces/AggregatorV3Interface.sol";
+import {IAaveV3Pool} from "../interfaces/IAaveV3Pool.sol";
 import {IRelayRouterV3} from "../interfaces/IRelayRouterV3.sol";
 import {IYieldSource} from "../interfaces/IYieldSource.sol";
 import {IWBNB} from "../interfaces/IWBNB.sol";
@@ -41,7 +42,8 @@ library YieldEngine {
     uint256 private constant MAX_STAKES = 8;
     /// @notice Referral credits vested for one referrer per keeper call.
     uint256 private constant MAX_PROCESS_PER_CALL = 10;
-    uint256 private constant MIN_COVERAGE_DAYS = 0;
+    /// @notice A new deposit needs at least this many business days of floor payouts already funded.
+    uint256 private constant MIN_COVERAGE_DAYS = 3;
 
     event Deposit(address indexed user, uint256 indexed planId, uint256 amount, bool isBnb);
     event PrincipalReturned(address indexed user, uint256 indexed stakeIndex, uint256 principal, bool isBnb);
@@ -51,12 +53,15 @@ library YieldEngine {
         address indexed bot, address tokenIn, address tokenOut, uint256 amountIn, uint256 amountOut, uint256 profit
     );
     event ExternalProfitReported(address indexed bot, uint256 usdtAmount, uint256 bnbAmount);
+    event Strategy(uint8 indexed strategyId, address indexed bot, uint256 usdtAmount, uint256 bnbAmount);
     event ReferralPaid(address indexed referrer, address indexed depositor, uint256 amount, uint8 level, bool isBnb);
     event EmergencyWithdraw(
         address indexed user, uint256 indexed stakeIndex, uint256 refund, uint256 penalty, bool isBnb
     );
     event JurisdictionBlocked(address indexed account);
     event ReserveFunded(address indexed from, uint256 usdtAmount, uint256 bnbAmount);
+    event PartialPayout(address indexed user, uint256 requested, uint256 actual, bool isBnb);
+    event Harvested(address indexed asset, uint256 amount, bool isBnb);
 
     error InvalidAmount();
     error InvalidPlan();
@@ -76,6 +81,7 @@ library YieldEngine {
     error BotSelfReferral();
     error TransferFailed();
     error CoverageShortfall();
+    error AlreadyAccruedToday();
 
     function initPlans(Ledger storage L) public {
         L.plans[1] = Plan(100e18, 2999e18, 40 days, 75, 90, false);
@@ -96,6 +102,7 @@ library YieldEngine {
         if (plan.duration == 0 || plan.isBnb) revert InvalidPlan();
         if (amount < plan.minAmount || amount > plan.maxAmount) revert InvalidAmount();
         if (!L.nodes[msg.sender].registered) revert NotRegistered();
+        _requireCoverage(L, false);
         IERC20(e.usdt).safeTransferFrom(msg.sender, address(this), amount);
         _openStake(L, e, msg.sender, planId, amount, false);
     }
@@ -107,26 +114,28 @@ library YieldEngine {
         if (msg.value < plan.minAmount || msg.value > plan.maxAmount) revert InvalidAmount();
         if (!L.nodes[msg.sender].registered) revert NotRegistered();
         if (_bnbToUsdt(e, msg.value) < MIN_PAYOUT) revert BelowMinimum();
+        _requireCoverage(L, true);
         IWBNB(e.wbnb).deposit{value: msg.value}();
         _openStake(L, e, msg.sender, planId, msg.value, true);
     }
 
+    /// @dev One public accrual per user per UTC day. Blocks repeated calls that could move a rate.
     function accrue(Ledger storage L, Env memory e, address user) public {
         if (user == address(0)) revert InvalidAmount();
+        uint256 today = block.timestamp / DAY;
+        if (L.lastAccruedDay[user] == today) revert AlreadyAccruedToday();
+        L.lastAccruedDay[user] = today;
         SlotBook.accrue(L, e, user);
     }
 
-    function processPayouts(Ledger storage L, Env memory e, address[] calldata users) public {
-        uint256 len = users.length;
-        for (uint256 i; i < len; ++i) {
-            address user = users[i];
-            if (user == address(0)) continue;
-            SlotBook.accrue(L, e, user);
-            SlotBook.closeMatured(L, e, user, MAX_STAKES);
-            _vest(L, e, user);
-            SlotBook.payout(L, e, user, false, false);
-            SlotBook.payout(L, e, user, true, false);
-        }
+    /// @dev The per-user body of `processPayouts`. The vault wraps each call in try/catch so one bad
+    ///      recipient cannot block the batch.
+    function processOneUser(Ledger storage L, Env memory e, address user) public {
+        SlotBook.accrue(L, e, user);
+        SlotBook.closeMatured(L, e, user, MAX_STAKES);
+        _vest(L, e, user);
+        SlotBook.payout(L, e, user, false, false);
+        SlotBook.payout(L, e, user, true, false);
     }
 
     function closeStake(Ledger storage L, Env memory e, uint256 index) public {
@@ -183,15 +192,34 @@ library YieldEngine {
         uint256 floorPenalty = Math.mulDiv(base, EMERGENCY_PENALTY_BPS, BPS);
         uint256 penalty = paidReferral > floorPenalty ? paidReferral : floorPenalty;
         if (penalty > base) penalty = base;
-        uint256 refund = base - penalty;
-        if (base != 0) SlotBook.release(L, e, msg.sender, base, isBnb);
-        if (penalty != 0) {
-            if (isBnb) L.protocolRevenuePoolBnb += penalty;
-            else L.protocolRevenuePoolUsdt += penalty;
+
+        // Partial-safe release: whatever liquidity exists is returned now, the rest is principal debt.
+        uint256 released = base != 0 ? SlotBook.release(L, e, msg.sender, base, isBnb) : 0;
+        uint256 penaltyBooked = penalty <= released ? penalty : released;
+        if (penaltyBooked != 0) {
+            if (isBnb) L.protocolRevenuePoolBnb += penaltyBooked;
+            else L.protocolRevenuePoolUsdt += penaltyBooked;
         }
+        uint256 refund = released - penaltyBooked;
         if (refund != 0) SlotBook.send(e, msg.sender, refund, isBnb);
-        emit EmergencyWithdraw(msg.sender, index, refund, penalty, isBnb);
+        emit EmergencyWithdraw(msg.sender, index, refund, penaltyBooked, isBnb);
         SlotBook.payout(L, e, msg.sender, isBnb, true);
+    }
+
+    function claimPendingPrincipal(Ledger storage L, Env memory e) public {
+        SlotBook.claimDebt(L, e, msg.sender, false, L.pendingPrincipalDebt[msg.sender]);
+        SlotBook.claimDebt(L, e, msg.sender, true, L.pendingPrincipalDebtBnb[msg.sender]);
+    }
+
+    function releaseReservedExtra(Ledger storage L, uint256 day) public {
+        SlotBook.releaseReservedExtra(L, day);
+    }
+
+    /// @notice Moves accrued Aave interest above tracked principal plus reserve into the revenue pool.
+    /// @dev Never touches principal or pending obligations: only the surplus above `principalInYield + reserveFund`.
+    function harvest(Ledger storage L, Env memory e) public {
+        _harvestToken(L, e, e.usdt, false);
+        _harvestToken(L, e, e.wbnb, true);
     }
 
     function fundReserve(Ledger storage L, Env memory e, uint256 usdtAmount, uint256 bnbAmount) public {
@@ -240,24 +268,21 @@ library YieldEngine {
         if (amountOut < minAmountOut) revert InsufficientOutput();
         SlotBook.recognize(L, e, tokenOut, profit, isBnb);
         emit ArbitrageProfitCaptured(msg.sender, tokenIn, tokenOut, amountIn, amountOut, profit);
+        emit Strategy(1, msg.sender, isBnb ? 0 : profit, isBnb ? profit : 0);
     }
 
     function reportExternalProfit(Ledger storage L, Env memory e, uint256 usdtAmount, uint256 bnbAmount) public {
-        if (usdtAmount == 0 && bnbAmount == 0) revert InvalidAmount();
-        if (usdtAmount != 0) {
-            IERC20(e.usdt).safeTransferFrom(msg.sender, address(this), usdtAmount);
-            SlotBook.recognize(L, e, e.usdt, usdtAmount, false);
-        }
-        if (bnbAmount != 0) {
-            if (msg.value > bnbAmount) revert InvalidAmount();
-            if (msg.value != 0) IWBNB(e.wbnb).deposit{value: msg.value}();
-            uint256 fromWbnb = bnbAmount - msg.value;
-            if (fromWbnb != 0) IERC20(e.wbnb).safeTransferFrom(msg.sender, address(this), fromWbnb);
-            SlotBook.recognize(L, e, e.wbnb, bnbAmount, true);
-        } else if (msg.value != 0) {
-            revert InvalidAmount();
-        }
-        emit ExternalProfitReported(msg.sender, usdtAmount, bnbAmount);
+        _reportExternalProfit(L, e, usdtAmount, bnbAmount, 0);
+    }
+
+    function reportExternalProfit(
+        Ledger storage L,
+        Env memory e,
+        uint256 usdtAmount,
+        uint256 bnbAmount,
+        uint8 strategyId
+    ) public {
+        _reportExternalProfit(L, e, usdtAmount, bnbAmount, strategyId);
     }
 
     function readPrice(Env memory e) public view returns (uint256) {
@@ -277,6 +302,18 @@ library YieldEngine {
 
     function previewSlots(uint256 start, uint256 duration) public pure returns (uint256) {
         return SlotCalendar.slotCount(start, duration);
+    }
+
+    /// @notice Exit penalty: the greater of 2% of the remaining principal and the referral already paid on it.
+    function exitPenalty(Ledger storage L, address user, uint256 index) public view returns (uint256) {
+        if (index >= L.stakes[user].length) revert InvalidStake();
+        Stake storage s = L.stakes[user][index];
+        Plan memory plan = L.plans[s.planId];
+        uint256 base = plan.isBnb ? uint256(s.amount) - s.principalPaid : uint256(s.amount);
+        uint256 floorPenalty = Math.mulDiv(base, EMERGENCY_PENALTY_BPS, BPS);
+        uint256 paid = _paidReferral(L, s.bonusId);
+        uint256 penalty = paid > floorPenalty ? paid : floorPenalty;
+        return penalty > base ? base : penalty;
     }
 
     function _openStake(Ledger storage L, Env memory e, address user, uint256 planId, uint256 amount, bool isBnb)
@@ -338,13 +375,6 @@ library YieldEngine {
                 bonusId: uint32(stakeId)
             })
         );
-        if (MIN_COVERAGE_DAYS != 0) {
-            uint256 owed = isBnb ? L.bnbMinLoad : L.usdtMinLoad;
-            uint256 funds = isBnb
-                ? L.protocolRevenuePoolBnb + L.reserveFundBnb
-                : L.protocolRevenuePoolUsdt + L.reserveFundUsdt;
-            if (owed != 0 && funds / owed < MIN_COVERAGE_DAYS) revert CoverageShortfall();
-        }
         emit Deposit(user, planId, amount, isBnb);
     }
 
@@ -442,7 +472,81 @@ library YieldEngine {
         }
     }
 
+    function _paidReferral(Ledger storage L, uint32 stakeId) internal view returns (uint256 paid) {
+        Credit[] storage credits = L.credits[stakeId];
+        uint256 n = credits.length;
+        for (uint256 i; i < n; ++i) {
+            if (credits[i].status == CREDIT_PAID) paid += credits[i].amount;
+        }
+    }
 
+    function _reportExternalProfit(Ledger storage L, Env memory e, uint256 usdtAmount, uint256 bnbAmount, uint8 strategyId)
+        internal
+    {
+        if (usdtAmount == 0 && bnbAmount == 0) revert InvalidAmount();
+        if (usdtAmount != 0) {
+            IERC20(e.usdt).safeTransferFrom(msg.sender, address(this), usdtAmount);
+            SlotBook.recognize(L, e, e.usdt, usdtAmount, false);
+        }
+        if (bnbAmount != 0) {
+            if (msg.value > bnbAmount) revert InvalidAmount();
+            if (msg.value != 0) IWBNB(e.wbnb).deposit{value: msg.value}();
+            uint256 fromWbnb = bnbAmount - msg.value;
+            if (fromWbnb != 0) IERC20(e.wbnb).safeTransferFrom(msg.sender, address(this), fromWbnb);
+            SlotBook.recognize(L, e, e.wbnb, bnbAmount, true);
+        } else if (msg.value != 0) {
+            revert InvalidAmount();
+        }
+        emit ExternalProfitReported(msg.sender, usdtAmount, bnbAmount);
+        emit Strategy(strategyId, msg.sender, usdtAmount, bnbAmount);
+    }
+
+    function _harvestToken(Ledger storage L, Env memory e, address asset, bool isBnb) internal {
+        uint256 balance = _suppliedBalance(e, asset);
+        if (balance == 0) return;
+        uint256 tracked = isBnb
+            ? L.principalInYieldBnb + L.reserveFundBnb
+            : L.principalInYieldUsdt + L.reserveFundUsdt;
+        if (balance <= tracked) return;
+        uint256 interest = balance - tracked;
+        uint256 before = IERC20(asset).balanceOf(address(this));
+        try IYieldSource(e.yieldSource).withdraw(asset, interest, address(this)) returns (uint256) {
+            // measured below
+        } catch {
+            return;
+        }
+        uint256 afterBal = IERC20(asset).balanceOf(address(this));
+        uint256 got = afterBal > before ? afterBal - before : 0;
+        if (got == 0) return;
+        if (isBnb) L.protocolRevenuePoolBnb += got;
+        else L.protocolRevenuePoolUsdt += got;
+        emit Harvested(asset, got, isBnb);
+    }
+
+    /// @dev Supplied balance of `asset` for this vault. Adapters expose it directly; the raw Aave V3
+    ///      Pool does not, so fall back to the aToken balance held by the vault. Returns 0 if neither
+    ///      works, which makes `harvest` a no-op rather than a revert.
+    function _suppliedBalance(Env memory e, address asset) internal view returns (uint256) {
+        try IYieldSource(e.yieldSource).suppliedBalance(asset, address(this)) returns (uint256 b) {
+            return b;
+        } catch {}
+        try IAaveV3Pool(e.yieldSource).getReserveData(asset) returns (IAaveV3Pool.ReserveData memory data) {
+            if (data.aTokenAddress == address(0)) return 0;
+            return IERC20(data.aTokenAddress).balanceOf(address(this));
+        } catch {
+            return 0;
+        }
+    }
+
+    function _requireCoverage(Ledger storage L, bool isBnb) internal view {
+        if (MIN_COVERAGE_DAYS == 0) return;
+        uint256 load = isBnb ? L.bnbMinLoad : L.usdtMinLoad;
+        if (load == 0) return;
+        uint256 funds = isBnb
+            ? L.protocolRevenuePoolBnb + L.reserveFundBnb
+            : L.protocolRevenuePoolUsdt + L.reserveFundUsdt;
+        if (funds / load < MIN_COVERAGE_DAYS) revert CoverageShortfall();
+    }
 
     function _bnbToUsdt(Env memory e, uint256 bnbAmount) internal view returns (uint256) {
         if (bnbAmount == 0) return 0;

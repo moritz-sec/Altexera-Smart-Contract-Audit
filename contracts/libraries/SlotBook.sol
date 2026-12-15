@@ -21,6 +21,8 @@ library SlotBook {
     uint256 private constant PRICE_STALENESS = 1 hours;
     uint256 private constant SCALE = 1e18;
     uint256 private constant MAX_SLOTS = 40;
+    /// @notice Stake entries visited by one accrual or unfunded-yield scan. The cursor resumes next call.
+    uint256 private constant MAX_STAKES_PER_CALL = 8;
     /// @notice Referral credits marked paid for one referrer per token payout.
     uint256 private constant MAX_PROCESS_PER_CALL = 10;
     uint8 private constant CREDIT_PENDING = 2;
@@ -29,6 +31,12 @@ library SlotBook {
     event PrincipalReturned(address indexed user, uint256 indexed stakeIndex, uint256 principal, bool isBnb);
     event AutoPayout(address indexed user, uint256 amount, bool isBnb);
     event YieldAccrued(address indexed user, uint256 amount, bool isBnb);
+    /// @notice A principal withdrawal came up short. The remainder is claimable later.
+    event PartialPayout(address indexed user, uint256 requested, uint256 actual, bool isBnb);
+    /// @notice Unallocated extra yield for a day returned to the pool.
+    event ReservedExtraReleased(uint256 indexed day, bool isBnb, uint256 amount);
+    /// @notice Previously deferred principal paid after liquidity returned.
+    event PrincipalDebtClaimed(address indexed user, uint256 amount, bool isBnb);
 
     error AccountingInvariant();
     error InsufficientLiquidity();
@@ -43,19 +51,30 @@ library SlotBook {
     function finishTerm(Ledger storage L, Env memory e, address user, uint256 index, Stake storage s, Plan memory plan) public { _finishTerm(L, e, user, index, s, plan); }
     function seizeLong(Ledger storage L, address user, Stake storage s, bool isBnb) public { _seizeLong(L, user, s, isBnb); }
     function forget(Ledger storage L, Stake storage s, bool isBnb) public { _forget(L, s, isBnb); }
-    function release(Ledger storage L, Env memory e, address user, uint256 amount, bool isBnb) public { _release(L, e, user, amount, isBnb); }
+    function release(Ledger storage L, Env memory e, address user, uint256 amount, bool isBnb) public returns (uint256 released) { return _release(L, e, user, amount, isBnb); }
     function recognize(Ledger storage L, Env memory e, address token, uint256 amount, bool isBnb) public { _recognize(L, e, token, amount, isBnb); }
     function pushReserve(Env memory e, address token, uint256 amount, bool isBnb, Ledger storage L) public { _pushReserve(e, token, amount, isBnb, L); }
     function draw(Ledger storage L, Env memory e, uint256 amount, bool isBnb, bool full) public returns (uint256) { return _draw(L, e, amount, isBnb, full); }
     function tryPrice(Env memory e) public view returns (bool, uint256, bool) { return _tryPrice(e); }
     function send(Env memory e, address to, uint256 amount, bool isBnb) public { _send(e, to, amount, isBnb); }
+    function claimDebt(Ledger storage L, Env memory e, address user, bool isBnb, uint256 debt) public { _claimDebt(L, e, user, isBnb, debt); }
+    function releaseReservedExtra(Ledger storage L, uint256 day) public { _releaseReservedExtra(L, day); }
 
     function _accrue(Ledger storage L, Env memory e, address user) internal {
         _cover(L, e, user, false);
         _cover(L, e, user, true);
         Stake[] storage list = L.stakes[user];
         uint256 n = list.length;
-        for (uint256 i; i < n; ++i) _settle(L, e, user, list[i], MAX_SLOTS);
+        if (n == 0) {
+            L.lastProcessedIndex[user] = 0;
+            return;
+        }
+        uint256 start = L.lastProcessedIndex[user];
+        if (start >= n) start = 0;
+        uint256 end = start + MAX_STAKES_PER_CALL;
+        if (end > n) end = n;
+        for (uint256 i = start; i < end; ++i) _settle(L, e, user, list[i], MAX_SLOTS);
+        L.lastProcessedIndex[user] = end >= n ? 0 : end;
     }
 
     function _settleFully(Ledger storage L, Env memory e, address user, Stake storage s) internal {
@@ -97,10 +116,14 @@ library SlotBook {
             uint256 principalPart =
                 k == s.slotCount ? uint256(s.amount) - s.principalPaid : uint256(s.amount) / s.slotCount;
             if (principalPart != 0) {
-                _release(L, e, user, principalPart, true);
+                // The full slice is settled for the user; only what the source returned becomes payable now.
+                // Any shortfall is already recorded as principal debt inside `_release`.
+                uint256 pulled = _release(L, e, user, principalPart, true);
                 s.principalPaid += uint128(principalPart);
-                L.pendingPrincipalBnb[user] += principalPart;
-                L.totalPendingPrincipalBnb += principalPart;
+                if (pulled != 0) {
+                    L.pendingPrincipalBnb[user] += pulled;
+                    L.totalPendingPrincipalBnb += pulled;
+                }
             }
             uint256 minProfit = minGross > principalPart ? minGross - principalPart : 0;
             _fund(L, e, user, s, minProfit, extra, day, true, false);
@@ -139,7 +162,13 @@ library SlotBook {
         if ((isBnb ? L.unfundedYieldBnb[user] : L.unfundedYieldUsdt[user]) == 0) return;
         Stake[] storage list = L.stakes[user];
         uint256 n = list.length;
-        for (uint256 i; i < n; ++i) {
+        if (n == 0) return;
+        uint256 start = L.lastCoveredIndex[user][isBnb];
+        if (start >= n) start = 0;
+        uint256 end = start + MAX_STAKES_PER_CALL;
+        if (end > n) end = n;
+        L.lastCoveredIndex[user][isBnb] = end >= n ? 0 : end;
+        for (uint256 i = start; i < end; ++i) {
             Stake storage s = list[i];
             if (s.stakeUnfunded == 0 || L.plans[s.planId].isBnb != isBnb) continue;
             uint256 due = s.stakeUnfunded;
@@ -155,6 +184,9 @@ library SlotBook {
         }
     }
 
+    /// @dev Freezes the day's rate. The surplus is deliberately NOT moved into a per-day pot here:
+    ///      only slots that are actually paid can consume the extra, so a position with no slot on
+    ///      this day can never strand funds. `_releaseReservedExtra` sweeps any legacy pot.
     function _ensureDay(Ledger storage L, bool isBnb, uint256 day) internal {
         uint256 tokenKey = _tokenKey(day, isBnb);
         if (L.tokenDayReady[tokenKey]) return;
@@ -164,37 +196,54 @@ library SlotBook {
         uint256 minLoad = isBnb ? L.bnbMinLoad : L.usdtMinLoad;
         uint256 surplus = pool > minLoad ? pool - minLoad : 0;
         uint256 extraBps = liability == 0 || surplus == 0 ? 0 : Math.mulDiv(surplus, BPS, liability);
-        uint256 reserveExtra;
         for (uint8 id = 1; id <= 10; ++id) {
             Plan memory p = L.plans[id];
             if (p.duration == 0 || p.isBnb != isBnb) continue;
             uint256 room = uint256(p.dailyMaxBps) - p.dailyMinBps;
             uint256 applied = extraBps > room ? room : extraBps;
             L.dailyRateBps[_rateKey(day, isBnb, id)] = uint16(p.dailyMinBps + applied);
-            uint256 amt = L.activeAmountByPlan[id];
-            if (amt != 0 && applied != 0) reserveExtra += Math.mulDiv(amt, applied, BPS);
         }
-        if (reserveExtra > surplus) reserveExtra = surplus;
-        if (reserveExtra == 0) return;
-        if (isBnb) {
-            L.protocolRevenuePoolBnb = pool - reserveExtra;
-            L.reservedExtraBnb += reserveExtra;
-        } else {
-            L.protocolRevenuePoolUsdt = pool - reserveExtra;
-            L.reservedExtraUsdt += reserveExtra;
-        }
-        L.reservedExtraPot[tokenKey] = reserveExtra;
     }
 
+    /// @dev Pays the part of today's rate above the floor. Any leftover pot is used first; the rest
+    ///      comes straight from the revenue pool, so unallocated extra is never stranded.
     function _takeExtra(Ledger storage L, uint256 day, bool isBnb, uint256 amount) internal returns (uint256 take) {
         if (amount == 0) return 0;
         uint256 key = _tokenKey(day, isBnb);
         uint256 pot = L.reservedExtraPot[key];
-        take = amount <= pot ? amount : pot;
-        if (take == 0) return 0;
-        L.reservedExtraPot[key] = pot - take;
-        if (isBnb) L.reservedExtraBnb -= take;
-        else L.reservedExtraUsdt -= take;
+        if (pot != 0) {
+            take = amount <= pot ? amount : pot;
+            L.reservedExtraPot[key] = pot - take;
+            if (isBnb) L.reservedExtraBnb -= take;
+            else L.reservedExtraUsdt -= take;
+            amount -= take;
+            if (amount == 0) return take;
+        }
+        uint256 pool = isBnb ? L.protocolRevenuePoolBnb : L.protocolRevenuePoolUsdt;
+        uint256 fromPool = amount <= pool ? amount : pool;
+        if (fromPool != 0) {
+            if (isBnb) L.protocolRevenuePoolBnb = pool - fromPool;
+            else L.protocolRevenuePoolUsdt = pool - fromPool;
+            take += fromPool;
+        }
+    }
+
+    function _releaseReservedExtra(Ledger storage L, uint256 day) internal {
+        for (uint256 t; t < 2; ++t) {
+            bool isBnb = t == 1;
+            uint256 key = _tokenKey(day, isBnb);
+            uint256 pot = L.reservedExtraPot[key];
+            if (pot == 0) continue;
+            L.reservedExtraPot[key] = 0;
+            if (isBnb) {
+                L.reservedExtraBnb -= pot;
+                L.protocolRevenuePoolBnb += pot;
+            } else {
+                L.reservedExtraUsdt -= pot;
+                L.protocolRevenuePoolUsdt += pot;
+            }
+            emit ReservedExtraReleased(day, isBnb, pot);
+        }
     }
 
     function _addYield(Ledger storage L, address user, uint256 amount, bool isBnb) internal {
@@ -240,13 +289,14 @@ library SlotBook {
         s.lockedYield = 0;
         s.active = false;
         _forget(L, s, plan.isBnb);
-        _release(L, e, user, principal, plan.isBnb);
+        uint256 releasedPrincipal = _release(L, e, user, principal, plan.isBnb);
         if (locked != 0) {
             if (plan.isBnb) L.totalLockedYieldBnb -= locked;
             else L.totalLockedYieldUsdt -= locked;
         }
-        if (principal + locked != 0) _send(e, user, principal + locked, plan.isBnb);
-        emit PrincipalReturned(user, index, principal, plan.isBnb);
+        uint256 sendNow = releasedPrincipal + locked;
+        if (sendNow != 0) _send(e, user, sendNow, plan.isBnb);
+        emit PrincipalReturned(user, index, releasedPrincipal, plan.isBnb);
         if (locked != 0) emit AutoPayout(user, locked, plan.isBnb);
     }
 
@@ -263,9 +313,9 @@ library SlotBook {
         uint256 dust = uint256(s.amount) - s.principalPaid;
         bool wasActive = s.active;
         if (dust != 0) {
-            _release(L, e, user, dust, true);
+            uint256 pulled = _release(L, e, user, dust, true);
             s.principalPaid += uint128(dust);
-            _send(e, user, dust, true);
+            if (pulled != 0) _send(e, user, pulled, true);
         }
         if (wasActive) {
             s.active = false;
@@ -328,7 +378,7 @@ library SlotBook {
         address token = isBnb ? e.wbnb : e.usdt;
         if (isBnb) L.reserveFundBnb -= amount;
         else L.reserveFundUsdt -= amount;
-        uint256 got = IYieldSource(e.yieldSource).withdraw(token, amount, address(this));
+        uint256 got = _tryWithdraw(e, token, amount);
         if (got != amount) revert InsufficientLiquidity();
     }
 
@@ -438,32 +488,87 @@ library SlotBook {
         L.lastPaidIndex[referrer] = i >= n ? 0 : i;
     }
 
-    function _release(Ledger storage L, Env memory e, address user, uint256 amount, bool isBnb) internal {
+    /// @dev Returns the principal liquidity obtained now. When the yield source cannot return the
+    ///      full amount, the liquid buffer covers what it can and the rest is booked as
+    ///      `pendingPrincipalDebt` instead of reverting. The user keeps a claim on the shortfall.
+    function _release(Ledger storage L, Env memory e, address user, uint256 amount, bool isBnb)
+        internal
+        returns (uint256 released)
+    {
+        if (amount == 0) return 0;
         if (isBnb) {
             L.activeStakeBnb[user] -= amount;
             L.totalBnbPrincipal -= amount;
             L.totalBnbStaking -= amount;
-            uint256 fromBuffer = L.liquidBufferBnb < amount ? L.liquidBufferBnb : amount;
-            L.liquidBufferBnb -= fromBuffer;
-            uint256 fromYield = amount - fromBuffer;
-            if (fromYield != 0) {
-                L.principalInYieldBnb -= fromYield;
-                uint256 got = IYieldSource(e.yieldSource).withdraw(e.wbnb, fromYield, address(this));
-                if (got != fromYield) revert InsufficientLiquidity();
-            }
         } else {
             L.activeStakeUsdt[user] -= amount;
             L.totalUsdtPrincipal -= amount;
             L.totalUsdtStaking -= amount;
-            uint256 fromBuffer = L.liquidBufferUsdt < amount ? L.liquidBufferUsdt : amount;
-            L.liquidBufferUsdt -= fromBuffer;
-            uint256 fromYield = amount - fromBuffer;
-            if (fromYield != 0) {
-                L.principalInYieldUsdt -= fromYield;
-                uint256 got = IYieldSource(e.yieldSource).withdraw(e.usdt, fromYield, address(this));
-                if (got != fromYield) revert InsufficientLiquidity();
+        }
+
+        uint256 buffer = isBnb ? L.liquidBufferBnb : L.liquidBufferUsdt;
+        uint256 fromBuffer = buffer < amount ? buffer : amount;
+        if (fromBuffer != 0) {
+            if (isBnb) L.liquidBufferBnb = buffer - fromBuffer;
+            else L.liquidBufferUsdt = buffer - fromBuffer;
+        }
+        released = fromBuffer;
+
+        uint256 fromYield = amount - fromBuffer;
+        if (fromYield != 0) {
+            address token = isBnb ? e.wbnb : e.usdt;
+            uint256 pulled = _tryWithdraw(e, token, fromYield);
+            if (pulled != 0) {
+                if (isBnb) L.principalInYieldBnb = L.principalInYieldBnb > pulled ? L.principalInYieldBnb - pulled : 0;
+                else L.principalInYieldUsdt = L.principalInYieldUsdt > pulled ? L.principalInYieldUsdt - pulled : 0;
+                released += pulled;
             }
         }
+
+        if (released < amount) {
+            uint256 shortfall = amount - released;
+            if (isBnb) {
+                L.pendingPrincipalDebtBnb[user] += shortfall;
+                L.totalPendingPrincipalDebtBnb += shortfall;
+            } else {
+                L.pendingPrincipalDebt[user] += shortfall;
+                L.totalPendingPrincipalDebt += shortfall;
+            }
+            emit PartialPayout(user, amount, released, isBnb);
+        }
+    }
+
+    function _claimDebt(Ledger storage L, Env memory e, address user, bool isBnb, uint256 debt) internal {
+        if (debt == 0) return;
+        address token = isBnb ? e.wbnb : e.usdt;
+        uint256 pulled = _tryWithdraw(e, token, debt);
+        if (pulled == 0) return;
+        if (isBnb) {
+            L.pendingPrincipalDebtBnb[user] = debt - pulled;
+            L.totalPendingPrincipalDebtBnb -= pulled;
+            L.principalInYieldBnb = L.principalInYieldBnb > pulled ? L.principalInYieldBnb - pulled : 0;
+        } else {
+            L.pendingPrincipalDebt[user] = debt - pulled;
+            L.totalPendingPrincipalDebt -= pulled;
+            L.principalInYieldUsdt = L.principalInYieldUsdt > pulled ? L.principalInYieldUsdt - pulled : 0;
+        }
+        _send(e, user, pulled, isBnb);
+        emit PrincipalDebtClaimed(user, pulled, isBnb);
+    }
+
+    /// @dev Pulls from the yield source without reverting. Measures the real balance delta so a
+    ///      partial fill or a paused market is treated as "less liquidity available", not a failure.
+    function _tryWithdraw(Env memory e, address token, uint256 requested) internal returns (uint256 got) {
+        if (requested == 0) return 0;
+        uint256 before = IERC20(token).balanceOf(address(this));
+        try IYieldSource(e.yieldSource).withdraw(token, requested, address(this)) returns (uint256) {
+            // measured below
+        } catch {
+            return 0;
+        }
+        uint256 afterBal = IERC20(token).balanceOf(address(this));
+        got = afterBal > before ? afterBal - before : 0;
+        if (got > requested) got = requested;
     }
 
     function _send(Env memory e, address to, uint256 amount, bool isBnb) internal {

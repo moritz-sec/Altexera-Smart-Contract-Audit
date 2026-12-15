@@ -48,6 +48,7 @@ function encodeRoute(relayAddr, tokenIn, tokenOut, amountIn, amountOut, vaultAdd
 
 describe("AltexeraSecureVault — auto-sweep settlement", function () {
   let vault, usdt, yieldSource, priceFeed;
+  let vaultFactory;
   let manager, bot, user, referrer, referrer2;
   let vaultAddr, usdtAddr, wbnbAddr, relayAddr;
 
@@ -80,12 +81,10 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
         },
       })
     ).deploy();
-    vault = await (
-      await ethers.getContractFactory("AltexeraSecureVault", {
-        libraries: { YieldEngine: await engine.getAddress() },
-      })
-    ).deploy(
-      manager.address,
+    vaultFactory = await ethers.getContractFactory("AltexeraSecureVault", {
+      libraries: { YieldEngine: await engine.getAddress() },
+    });
+    vault = await vaultFactory.deploy(      manager.address,
       [bot.address],
       usdtAddr,
       wbnbAddr,
@@ -109,6 +108,17 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     const ts = await latestTs();
     if ((Math.floor(ts / DAY) + 3) % 7 >= 5) await nextTxAt(nextUtcDay(ts, 0));
     await vault.connect(bot).reportExternalProfit(amount, 0);
+  }
+
+  async function seedCoverageUsdt(human = "1000") {
+    const amt = ethers.parseUnits(human, 18);
+    await usdt.mint(user.address, amt);
+    await vault.connect(user).fundReserve(amt, 0);
+  }
+
+  async function seedCoverageBnb(eth = "5") {
+    const amt = ethers.parseEther(eth);
+    await vault.connect(user).fundReserve(0, amt, { value: amt });
   }
 
   async function bonusOf(account, index = 0) {
@@ -303,6 +313,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     await register(referrer);
     await vault.connect(referrer).deposit(1, MIN_USDT);
     await register(user, referrer.address);
+    await seedCoverageUsdt();
     await vault.connect(user).deposit(1, MIN_USDT);
     const id = await bonusOf(user);
 
@@ -327,6 +338,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     await register(referrer);
     await vault.connect(referrer).deposit(1, MIN_USDT);
     await register(user, referrer.address);
+    await seedCoverageUsdt();
     const bonus = (MIN_USDT * 500n) / 10_000n;
 
     await vault.connect(user).deposit(1, MIN_USDT);
@@ -468,6 +480,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     expect(await vault.rankOf(referrer.address)).to.equal(0n);
 
     await register(user, referrer.address);
+    await seedCoverageUsdt();
     const team = ethers.parseUnits("25000", 18);
     await usdt.mint(user.address, team);
     await vault.connect(user).deposit(3, team);
@@ -705,16 +718,20 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
 
   it("returns matured USDT principal from processPayouts, eight stakes at a time", async function () {
     await register(user);
+    await seedCoverageUsdt("100");
     for (let i = 0; i < 9; i++) await vault.connect(user).deposit(1, MIN_USDT);
     const start = Number((await vault.userStakes(user.address, 8)).startTime);
     await nextTxAt(start + 40 * DAY);
     const before = await usdt.balanceOf(user.address);
     await vault.processPayouts([user.address]);
-    expect(await usdt.balanceOf(user.address)).to.equal(before + MIN_USDT * 8n);
+    // Eight principal slices are back, plus whatever yield the seeded reserve could fund.
+    expect(await usdt.balanceOf(user.address)).to.be.gte(before + MIN_USDT * 8n);
     expect(await vault.stakeCount(user.address)).to.equal(9n);
     let active = 0;
     for (let i = 0; i < 9; i++) if ((await vault.userStakes(user.address, i)).active) active++;
     expect(active).to.equal(1);
+    // The accrual scan stopped after eight stakes and left the cursor at the next one.
+    expect(await vault.lastProcessedIndex(user.address)).to.equal(8n);
     await vault.connect(user).closeStake(8);
     expect((await vault.userStakes(user.address, 8)).active).to.equal(false);
   });
@@ -725,6 +742,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
       vault,
       "NotRegistered"
     );
+    await seedCoverageUsdt("50000");
 
     const root = ethers.Wallet.createRandom().connect(ethers.provider);
     const chain = [root];
@@ -749,7 +767,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     expect(await vault.structuralTurnover(leaf.address)).to.equal(0n);
     expect(receipt.gasUsed).to.be.lt(3_000_000n);
     expect(await vault.levelRate(11, 30)).to.equal(20n);
-    expect(await vault.MIN_COVERAGE_DAYS()).to.equal(0n);
+    expect(await vault.MIN_COVERAGE_DAYS()).to.equal(3n);
   });
 
   it("books weekend profit into the reserve and reports coverage", async function () {
@@ -764,7 +782,7 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     await vault.connect(user).deposit(1, MIN_USDT);
     const load = (MIN_USDT * 75n) / 10_000n;
     expect(await vault.coverageDays(usdtAddr)).to.equal(amount / load);
-    expect(await vault.MIN_COVERAGE_DAYS()).to.equal(0n);
+    expect(await vault.MIN_COVERAGE_DAYS()).to.equal(3n);
   });
 
   it("pays a stale-price BNB principal slice and flushes the last slot without the oracle", async function () {
@@ -782,10 +800,11 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     expect(await vault.pendingYieldBnb(user.address)).to.equal(0n);
   });
 
-  it("pays fifty referral credits in batches without running out of gas", async function () {
+  it("processes 50 referrals in batches without hitting gas limit", async function () {
     this.timeout(180000);
     await register(referrer);
     await vault.connect(referrer).deposit(1, MIN_USDT);
+    await seedCoverageUsdt("500");
     const bonus = (MIN_USDT * 500n) / 10_000n;
     for (let i = 0; i < 50; i++) {
       const wallet = ethers.Wallet.createRandom().connect(ethers.provider);
@@ -816,5 +835,101 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     }
     expect(paid).to.be.gte(bonus * 50n);
     expect(await vault.pendingBonusesUsdt(referrer.address)).to.equal(0n);
+  });
+
+  it("rejects a deposit that leaves less than three business days of coverage", async function () {
+    await register(user);
+    await vault.connect(user).deposit(1, MIN_USDT);
+    // The buffer stays liquid, so the pool has nothing that can fund the floor.
+    expect(await vault.coverageDays(usdtAddr)).to.equal(0n);
+    await expect(vault.connect(user).deposit(1, MIN_USDT)).to.be.revertedWithCustomError(
+      vault,
+      "CoverageShortfall"
+    );
+    // Three fundable business days are enough.
+    await seedCoverageUsdt("3");
+    expect(await vault.coverageDays(usdtAddr)).to.be.gte(3n);
+    await expect(vault.connect(user).deposit(1, MIN_USDT)).to.not.be.reverted;
+  });
+
+  it("reports solvency from liquid plus supplied assets against every obligation", async function () {
+    await register(user);
+    await vault.connect(user).deposit(1, MIN_USDT);
+    await seedProfit(ethers.parseUnits("50", 18));
+    const [usdtAssets, usdtLiabilities, bnbAssets, bnbLiabilities, solvent] =
+      await vault.getSolvencyStatus();
+    expect(solvent).to.equal(true);
+    expect(usdtAssets).to.be.gte(usdtLiabilities);
+    expect(usdtLiabilities).to.be.gte(MIN_USDT);
+    expect(bnbAssets).to.equal(0n);
+    expect(bnbLiabilities).to.equal(0n);
+  });
+
+  it("takes the exit penalty as the greater of 2% and the referral already paid", async function () {
+    await register(referrer);
+    await vault.connect(referrer).deposit(1, MIN_USDT);
+    await register(user, referrer.address);
+    await seedCoverageUsdt();
+    await vault.connect(user).deposit(1, MIN_USDT);
+    // Nothing has been paid yet, so the 2% floor applies.
+    expect(await vault.getExitPenalty(user.address, 0)).to.equal((MIN_USDT * 200n) / 10_000n);
+
+    await seedProfit(ethers.parseUnits("1000", 18));
+    await increaseTime(8 * DAY);
+    await vault.processPayouts([referrer.address]);
+    // The paid referral (5% at level 1) now exceeds 2% and becomes the exit penalty.
+    const paidBonus = (MIN_USDT * 500n) / 10_000n;
+    expect(await vault.getExitPenalty(user.address, 0)).to.equal(paidBonus);
+  });
+
+  it("harvest moves only interest above principal and reserve into the pool", async function () {
+    await register(user);
+    await vault.connect(user).deposit(1, MIN_USDT);
+    const supplied = await vault.principalInYieldUsdt();
+    expect(supplied).to.be.gt(0n);
+
+    const interest = ethers.parseUnits("7", 18);
+    await usdt.mint(await yieldSource.getAddress(), interest);
+    await yieldSource.accrueInterest(usdtAddr, vaultAddr, interest);
+
+    const poolBefore = await vault.protocolRevenuePoolUsdt();
+    await expect(vault.harvest())
+      .to.emit(vault, "Harvested")
+      .withArgs(usdtAddr, interest, false);
+    expect(await vault.protocolRevenuePoolUsdt()).to.equal(poolBefore + interest);
+    // Tracked principal is untouched.
+    expect(await vault.principalInYieldUsdt()).to.equal(supplied);
+    // Harvesting twice finds nothing new.
+    await expect(vault.harvest()).to.not.emit(vault, "Harvested");
+  });
+
+  it("rejects external targets that are not contracts and a deployer as botManager", async function () {
+    const args = [
+      manager.address,
+      [bot.address],
+      usdtAddr,
+      wbnbAddr,
+      await yieldSource.getAddress(),
+      await priceFeed.getAddress(),
+      relayAddr,
+    ];
+    await expect(vaultFactory.deploy(...args.slice(0, 5), user.address, relayAddr)).to.be.revertedWithCustomError(
+      vault,
+      "NotAContract"
+    );
+    const deployer = (await ethers.getSigners())[0];
+    await expect(
+      vaultFactory
+        .connect(deployer)
+        .deploy(
+          deployer.address,
+          [bot.address],
+          usdtAddr,
+          wbnbAddr,
+          await yieldSource.getAddress(),
+          await priceFeed.getAddress(),
+          relayAddr
+        )
+    ).to.be.revertedWithCustomError(vault, "InvalidAddress");
   });
 });

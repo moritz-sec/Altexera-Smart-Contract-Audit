@@ -7,7 +7,8 @@ interface IVaultLike {
 }
 
 /// @dev Audit PoC (finding L-02). A depositor contract that refuses native BNB.
-///      Any keeper batch that includes it in `processPayouts` reverts as a whole.
+///      Before the fix, any keeper batch that included it in `processPayouts` reverted as a whole.
+///      The vault now catches the per-user failure, emits `PayoutFailed`, and continues the batch.
 contract RejectingDepositor {
     function joinAndDeposit(address vault, uint256 planId) external payable {
         IVaultLike(vault).joinNetwork(address(0));

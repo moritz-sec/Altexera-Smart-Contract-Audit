@@ -2,7 +2,7 @@
 pragma solidity 0.8.24;
 
 /// @notice Subset of Relay Protocol Router V3 (0xb92fe925dc43a0ecde6c8b1a2709c170ec4fff4f).
-/// @dev The AI bot constructs the Call3Value[] route off-chain (PancakeSwap hops + cleanup).
+/// @dev The settlement bot constructs the Call3Value[] route off-chain (PancakeSwap hops + cleanup).
 interface IRelayRouterV3 {
     struct Call3Value {
         address target;

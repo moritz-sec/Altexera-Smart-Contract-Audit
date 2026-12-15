@@ -125,7 +125,7 @@ describe("Audit PoC — independent review findings", function () {
     );
   }
 
-  it("L-01: extra-yield reserved for stakes that have no slot that day is stranded forever", async function () {
+  it("L-01: extra yield is not stranded for stakes that have no slot that day", async function () {
     const [, , , , , , user2] = await ethers.getSigners();
     await usdt.mint(user2.address, ethers.parseUnits("10000", 18));
     await usdt.connect(user2).approve(vaultAddr, ethers.MaxUint256);
@@ -147,26 +147,35 @@ describe("Audit PoC — independent review findings", function () {
     expect((await vault.userStakes(user2.address, 0)).active).to.equal(false);
     expect(await vault.totalUsdtPrincipal()).to.equal(0n);
 
-    // Tuesday's and Wednesday's pots were sized with user2's 3,000 USDT although user2 had no
-    // slot on those days. No function ever returns that amount to the pool.
+    // Extra is consumed only by slots that are actually paid, so nothing is left stranded.
     const stranded = await strandedExtraUsdt();
-    expect(stranded).to.be.gt(0n);
-    console.log("      stranded extra USDT:", ethers.formatUnits(stranded, 18));
+    expect(stranded).to.equal(0n);
+    expect(await vault.reservedExtraUsdt()).to.equal(0n);
+
+    // The safety valve is callable for any past day and keeps the books balanced.
+    await vault.releaseReservedExtra(Math.floor(monday / DAY));
+    await vault.releaseReservedExtra(Math.floor((monday + DAY) / DAY));
+    expect(await strandedExtraUsdt()).to.equal(0n);
   });
 
-  it("L-02: one depositor that rejects BNB makes a whole processPayouts batch revert", async function () {
+  it("L-02: one depositor that rejects BNB no longer blocks the batch", async function () {
     const attacker = await (await ethers.getContractFactory("RejectingDepositor")).deploy();
     await register(user);
     const monday = nextUtcDay(await latestTs(), 0);
     await nextTxAt(monday);
     await attacker.joinAndDeposit(vaultAddr, 6, { value: ethers.parseEther("1") });
+    // The second BNB stake needs three days of floor coverage.
+    await vault.connect(user).fundReserve(0, ethers.parseEther("1"), { value: ethers.parseEther("1") });
     await vault.connect(user).depositBNB(6, { value: ethers.parseEther("1") });
 
     await nextTxAt(monday + DAY + 60);
-    await expect(vault.processPayouts([await attacker.getAddress(), user.address])).to.be.reverted;
-    // The honest user is paid only when the keeper drops the attacker from the batch.
-    await expect(vault.processPayouts([user.address])).to.not.be.reverted;
+    const attackerAddr = await attacker.getAddress();
+    const tx = await vault.processPayouts([attackerAddr, user.address]);
+    await expect(tx).to.emit(vault, "PayoutFailed").withArgs(attackerAddr);
+    // The honest user is paid in the same batch.
     expect(await vault.pendingPrincipalBnb(user.address)).to.equal(0n);
+    // The bad recipient's state is untouched and can be retried later.
+    expect(await vault.activeStakeBnb(attackerAddr)).to.equal(ethers.parseEther("1"));
   });
 
   it("I-01: the first caller of a day fixes that day's rate for every depositor", async function () {
@@ -183,10 +192,12 @@ describe("Audit PoC — independent review findings", function () {
     const day = BigInt(Math.floor(slotAt / DAY));
     expect(await vault.dailyRate(1, day)).to.equal(75n);
 
-    // Profit that arrives later the same day does not change Tuesday's rate.
+    // Profit that arrives later the same day does not change Tuesday's rate, and the public
+    // accrual path refuses a second call that day so no one can repeatedly poke the rate.
     await vault.connect(bot).reportExternalProfit(ethers.parseUnits("100000", 18), 0);
-    await vault.accrueYield(user.address);
+    await expect(vault.accrueYield(user.address)).to.be.revertedWithCustomError(vault, "AlreadyAccruedToday");
     expect(await vault.dailyRate(1, day)).to.equal(75n);
+    expect(await vault.lastAccruedDay(user.address)).to.equal(day);
   });
 
   it("I-02: reportExternalProfit accepts any tokens from a bot as 'profit'", async function () {
@@ -198,7 +209,7 @@ describe("Audit PoC — independent review findings", function () {
     expect(await vault.protocolRevenuePoolUsdt()).to.be.gt(before);
   });
 
-  it("M-01: if the yield source stops withdrawals, even emergencyWithdraw is blocked", async function () {
+  it("M-01: a paused yield source pays what liquidity exists and defers the rest", async function () {
     const ys = await (await ethers.getContractFactory("PausableYieldSource")).deploy();
     const calendar = await (await ethers.getContractFactory("SlotCalendar")).deploy();
     const slotBook = await (
@@ -219,12 +230,24 @@ describe("Audit PoC — independent review findings", function () {
     await v.connect(user).deposit(1, amount);
 
     await ys.setPaused(true);
-    // 20% sits in the vault, but the exit needs the whole 98% refund and pulls the rest from the source.
-    await expect(v.connect(user).emergencyWithdraw(0)).to.be.reverted;
-    await increaseTime(41 * DAY);
-    await expect(v.connect(user).closeStake(0)).to.be.reverted;
+    // 20% sits in the vault. The exit no longer reverts: it pays the buffer, books the rest as debt.
+    const buffer = (amount * 2000n) / 10_000n;
+    const penalty = (amount * 200n) / 10_000n;
+    await expect(v.connect(user).emergencyWithdraw(0))
+      .to.emit(v, "PartialPayout")
+      .withArgs(user.address, amount, buffer, false);
+    const debt = await v.pendingPrincipalDebt(user.address);
+    expect(debt).to.equal(amount - buffer);
+    // The penalty is taken from what was actually released.
+    expect(await v.protocolRevenuePoolUsdt()).to.be.gte(penalty);
 
+    // Once the market resumes, the deferred principal is claimable.
     await ys.setPaused(false);
-    await expect(v.connect(user).closeStake(0)).to.not.be.reverted;
+    const before = await usdt.balanceOf(user.address);
+    await expect(v.connect(user).claimPendingPrincipal())
+      .to.emit(v, "PrincipalDebtClaimed")
+      .withArgs(user.address, debt, false);
+    expect(await usdt.balanceOf(user.address)).to.equal(before + debt);
+    expect(await v.pendingPrincipalDebt(user.address)).to.equal(0n);
   });
 });

@@ -5,10 +5,15 @@
   "description": "Altexera Secure Vault - independent security audit, Hardhat test suite and print-ready report",
   "scripts": {
     "test": "hardhat test",
-    "pdf": "npx puppeteer print-to-pdf report_print.html Altexera_Security_Audit.pdf"
+    "deploy:bsc": "hardhat run scripts/deploy.js --network bsc",
+    "deploy:testnet": "hardhat run scripts/deploy.js --network bscTestnet",
+    "deploy:local": "hardhat run scripts/deploy.js --network hardhat",
+    "pdf": "node scripts/generate-pdf.js"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@openzeppelin/contracts": "^5.6.1",
+    "dotenv": "^18.0.10",
     "hardhat": "^2.22.0"
   }
 }

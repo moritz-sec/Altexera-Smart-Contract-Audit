@@ -21,4 +21,14 @@ contract MockYieldSource {
         IERC20(asset).transfer(to, amount);
         return amount;
     }
+
+    /// @notice Principal plus interest the account has in this market.
+    function suppliedBalance(address asset, address account) external view returns (uint256) {
+        return supplied[asset][account];
+    }
+
+    /// @notice Test hook: model interest by crediting a position. The mock must already hold the tokens.
+    function accrueInterest(address asset, address account, uint256 amount) external {
+        supplied[asset][account] += amount;
+    }
 }
