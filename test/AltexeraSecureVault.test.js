@@ -840,6 +840,38 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     expect((await vault.userStakes(user.address, 8)).active).to.equal(false);
   });
 
+  it("ALT-04: _closeMatured scans bounded records per call with cursor", async function () {
+    await register(user);
+    await seedCoverageUsdt("100000");
+    const total = 12;
+    const remaining = 4;
+    for (let i = 0; i < total; i++) await vault.connect(user).deposit(1, MIN_USDT);
+    const start = Number((await vault.userStakes(user.address, 0)).startTime);
+
+    // Mature all stakes, settle the first eight, then close them individually so indices 0..7
+    // are inactive records that the scanner has to skip over.
+    await nextTxAt(start + 40 * DAY);
+    await vault.connect(referrer).accrueYield(user.address);
+    for (let i = 0; i < total - remaining; i++) await vault.connect(user).closeStake(i);
+
+    // Advance one UTC day and settle indices 8..11 with the accrual cursor.
+    await nextTxAt(start + 41 * DAY);
+    await vault.connect(referrer).accrueYield(user.address);
+
+    // First payout pass: _closeMatured starts at index 0, scans at most eight inactive records
+    // and must not touch the four matured active stakes at 8..11.
+    await vault.processPayouts([user.address]);
+    let active = 0;
+    for (let i = 0; i < total; i++) if ((await vault.userStakes(user.address, i)).active) active++;
+    expect(active).to.equal(remaining);
+
+    // Second call resumes from the cursor at index 8 and closes them.
+    await vault.processPayouts([user.address]);
+    active = 0;
+    for (let i = 0; i < total; i++) if ((await vault.userStakes(user.address, i)).active) active++;
+    expect(active).to.equal(0);
+  });
+
   it("rejects a parent who has never deposited and still counts thirty uplines", async function () {
     await register(referrer);
     await expect(vault.connect(user).joinNetwork(referrer.address)).to.be.revertedWithCustomError(

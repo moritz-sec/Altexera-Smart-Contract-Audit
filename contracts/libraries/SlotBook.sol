@@ -275,8 +275,17 @@ library SlotBook {
     function _closeMatured(Ledger storage L, Env memory e, address user, uint256 limit) internal {
         Stake[] storage list = L.stakes[user];
         uint256 n = list.length;
+        if (n == 0) {
+            L.lastClosedIndex[user] = 0;
+            return;
+        }
+        uint256 start = L.lastClosedIndex[user];
+        if (start >= n) start = 0;
+        uint256 end = start + MAX_STAKES_PER_CALL;
+        if (end > n) end = n;
         uint256 closed;
-        for (uint256 i; i < n && closed < limit; ++i) {
+        uint256 i = start;
+        for (; i < end && closed < limit; ++i) {
             Stake storage s = list[i];
             Plan memory plan = L.plans[s.planId];
             if (!s.active) {
@@ -289,6 +298,7 @@ library SlotBook {
             _finishTerm(L, e, user, i, s, plan);
             ++closed;
         }
+        L.lastClosedIndex[user] = i >= n ? 0 : i;
     }
 
     function _finishTerm(Ledger storage L, Env memory e, address user, uint256 index, Stake storage s, Plan memory plan)

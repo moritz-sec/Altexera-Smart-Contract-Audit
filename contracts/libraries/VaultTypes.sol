@@ -117,6 +117,8 @@ struct Ledger {
     mapping(address => uint256) lastProcessedIndex;
     /// @notice Next stake index for the bounded unfunded-yield scan, per asset rail.
     mapping(address => mapping(bool => uint256)) lastCoveredIndex;
+    /// @notice Next stake index for the bounded matured-stake scan. Wraps after the last stake.
+    mapping(address => uint256) lastClosedIndex;
     /// @notice UTC day of the last public `accrueYield` call. Blocks repeated calls in one day.
     mapping(address => uint256) lastAccruedDay;
 }
