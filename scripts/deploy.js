@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const hre = require("hardhat");
 
 /**
@@ -5,6 +7,11 @@ const hre = require("hardhat");
  * The settlement logic runs off-chain; this script only deploys the on-chain contracts.
  */
 const BSC_MAINNET_CHAIN_ID = 56;
+const MANIFEST_PATH = path.join(__dirname, "..", "deploy_manifest.json");
+const SAFE_ABI = [
+  "function getOwners() view returns (address[])",
+  "function getThreshold() view returns (uint256)",
+];
 const BSC_MAINNET = Object.freeze({
   USDT: "0x55d398326f99059fF775485246999027B3197955",
   WBNB: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
@@ -59,6 +66,62 @@ async function requireContract(label, address) {
   return address;
 }
 
+/// ALT-09: a contract botManager is not enough. Verify it is a Gnosis Safe with a real
+/// owner set and a threshold that requires more than one signer.
+async function verifySafeBotManager(botManager) {
+  const safe = new hre.ethers.Contract(botManager, SAFE_ABI, hre.ethers.provider);
+  let owners;
+  let threshold;
+  try {
+    owners = await safe.getOwners();
+    threshold = await safe.getThreshold();
+  } catch {
+    throw new Error(
+      `BOT_MANAGER is not a Gnosis Safe: getOwners()/getThreshold() failed for ${botManager}`
+    );
+  }
+
+  if (threshold < 2n) {
+    throw new Error(`BOT_MANAGER Safe threshold must be at least 2, got ${threshold.toString()}`);
+  }
+  if (BigInt(owners.length) < threshold) {
+    throw new Error(
+      `BOT_MANAGER Safe has ${owners.length} owners, below its threshold of ${threshold.toString()}`
+    );
+  }
+  for (const owner of owners) {
+    if (!hre.ethers.isAddress(owner) || owner === hre.ethers.ZeroAddress) {
+      throw new Error(`BOT_MANAGER Safe contains an invalid owner: ${owner}`);
+    }
+  }
+
+  return { owners, threshold };
+}
+
+/// Writes the deployment facts required by ALT-09. Existing fields are preserved so a
+/// later deployment can extend, not silently erase, the manifest.
+async function writeDeploymentManifest(entry) {
+  let existing = {};
+  try {
+    existing = JSON.parse(await fs.promises.readFile(MANIFEST_PATH, "utf8"));
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+
+  const manifest = {
+    ...existing,
+    chainId: entry.chainId,
+    vault: entry.vault,
+    botManager: entry.botManager,
+    botManagerOwners: entry.botManagerOwners,
+    botManagerThreshold: entry.botManagerThreshold,
+    timestamp: new Date().toISOString(),
+    deployer: entry.deployer,
+  };
+  await fs.promises.writeFile(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`);
+  return MANIFEST_PATH;
+}
+
 async function main() {
   const [deployer] = await hre.ethers.getSigners();
   const network = hre.network.name;
@@ -82,6 +145,7 @@ async function main() {
   let relay;
   let botManager;
   let bots;
+  let safeInfo = null;
 
   if (isBscMainnet) {
     if (providerChainId !== BSC_MAINNET_CHAIN_ID) {
@@ -115,6 +179,7 @@ async function main() {
       throw new Error("BOT_MANAGER must not be the deployer address. Use a Gnosis Safe (3-of-5).");
     }
     await requireContract("BOT_MANAGER (multisig)", botManager);
+    safeInfo = await verifySafeBotManager(botManager);
 
     bots = process.env.BOTS
       ? process.env.BOTS.split(",").map((s) => s.trim()).filter(Boolean)
@@ -125,6 +190,8 @@ async function main() {
     console.log("Chainlink BNB/USD:    ", priceFeed);
     console.log("RelayRouterV3:        ", relay);
     console.log("Yield source (Aave V3 Pool): ", yieldSource);
+    console.log("BOT_MANAGER Safe owners:      ", safeInfo.owners.join(", "));
+    console.log("BOT_MANAGER Safe threshold:   ", safeInfo.threshold.toString());
   } else {
     const mocks = await deployMocks(deployer);
     usdt = mocks.usdt;
@@ -135,6 +202,11 @@ async function main() {
 
     // The constructor rejects a manager equal to the deployer. Use ENV or a throwaway address locally.
     botManager = process.env.BOT_MANAGER || hre.ethers.Wallet.createRandom().address;
+    if (process.env.BOT_MANAGER) {
+      const code = await hre.ethers.provider.getCode(botManager);
+      if (code !== "0x") safeInfo = await verifySafeBotManager(botManager);
+      else console.warn("BOT_MANAGER is an EOA outside BSC mainnet; Safe verification skipped.");
+    }
     bots = process.env.BOTS
       ? process.env.BOTS.split(",").map((s) => s.trim()).filter(Boolean)
       : [deployer.address];
@@ -169,11 +241,22 @@ async function main() {
   );
   await vault.waitForDeployment();
 
+  const vaultAddress = await vault.getAddress();
+  const manifestPath = await writeDeploymentManifest({
+    chainId: providerChainId,
+    vault: vaultAddress,
+    botManager,
+    botManagerOwners: safeInfo ? safeInfo.owners : [],
+    botManagerThreshold: safeInfo ? safeInfo.threshold.toString() : null,
+    deployer: deployer.address,
+  });
+
   const coverage = await vault.MIN_COVERAGE_DAYS();
-  console.log("AltexeraSecureVault:  ", await vault.getAddress());
+  console.log("AltexeraSecureVault:  ", vaultAddress);
   console.log("botManager:           ", botManager);
   console.log("MIN_COVERAGE_DAYS:    ", coverage.toString());
   console.log("Initial bots:         ", bots.join(", "));
+  console.log("Deployment manifest:  ", manifestPath);
   console.log("\nZero-trust: no owner, no upgradeability, no admin withdrawal.");
 }
 
