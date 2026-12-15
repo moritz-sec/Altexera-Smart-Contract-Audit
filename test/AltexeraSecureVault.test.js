@@ -1032,6 +1032,58 @@ describe("AltexeraSecureVault — auto-sweep settlement", function () {
     expect(bnbLiabilities).to.equal(0n);
   });
 
+  it("ALT-03: getActualSolvency compares actual Aave balance with booked", async function () {
+    await register(user);
+    await seedCoverageUsdt("1000");
+    await vault.connect(user).deposit(1, MIN_USDT);
+    await vault.connect(user).fundReserve(0, ethers.parseEther("5"), { value: ethers.parseEther("5") });
+    await vault.connect(user).depositBNB(6, { value: ethers.parseEther("1") });
+
+    const matched = await vault.getActualSolvency();
+    expect(matched.usdtSuppliedActual).to.equal(matched.usdtSuppliedBooked);
+    expect(matched.bnbSuppliedActual).to.equal(matched.bnbSuppliedBooked);
+    expect(matched.usdtDelta).to.equal(0n);
+    expect(matched.bnbDelta).to.equal(0n);
+    expect(matched.usdtSuppliedBooked).to.equal(
+      (await vault.principalInYieldUsdt()) + (await vault.reserveFundUsdt())
+    );
+    expect(matched.bnbSuppliedBooked).to.equal(
+      (await vault.principalInYieldBnb()) + (await vault.reserveFundBnb())
+    );
+    expect(matched.liquidUsdt).to.equal(
+      (await vault.liquidBufferUsdt()) + (await vault.protocolRevenuePoolUsdt())
+    );
+    expect(matched.liquidBnb).to.equal(
+      (await vault.liquidBufferBnb()) + (await vault.protocolRevenuePoolBnb())
+    );
+
+    // Simulate Aave interest that the vault has not booked yet.
+    const drift = ethers.parseUnits("3", 18);
+    await usdt.mint(await yieldSource.getAddress(), drift);
+    await yieldSource.accrueInterest(usdtAddr, vaultAddr, drift);
+    const mismatched = await vault.getActualSolvency();
+    expect(mismatched.usdtDelta).to.equal(drift);
+    expect(mismatched.usdtSuppliedActual - mismatched.usdtSuppliedBooked).to.equal(drift);
+    expect(mismatched.bnbDelta).to.equal(0n);
+  });
+
+  it("ALT-06: liquidCoverageDays excludes the Aave reserve", async function () {
+    await register(user);
+    await seedCoverageUsdt("100");
+    await seedProfit(ethers.parseUnits("40", 18));
+    await vault.connect(user).deposit(1, MIN_USDT);
+
+    const load = (MIN_USDT * 75n) / 10_000n;
+    const pool = await vault.protocolRevenuePoolUsdt();
+    const reserve = await vault.reserveFundUsdt();
+    const accounting = await vault.coverageDays(usdtAddr);
+    const liquid = await vault.liquidCoverageDays(usdtAddr);
+    expect(accounting).to.equal((pool + reserve) / load);
+    expect(liquid).to.equal(pool / load);
+    expect(liquid).to.be.lte(accounting);
+    expect(accounting).to.be.gte(3n);
+  });
+
   it("takes the exit penalty as the greater of 2% and the referral already paid", async function () {
     await register(referrer);
     await seedCoverageUsdt();

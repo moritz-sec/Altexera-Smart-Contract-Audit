@@ -4,6 +4,7 @@ pragma solidity 0.8.24;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {AggregatorV3Interface} from "./interfaces/AggregatorV3Interface.sol";
+import {IAaveV3Pool} from "./interfaces/IAaveV3Pool.sol";
 import {IRelayRouterV3} from "./interfaces/IRelayRouterV3.sol";
 import {IYieldSource} from "./interfaces/IYieldSource.sol";
 import {IWBNB} from "./interfaces/IWBNB.sol";
@@ -313,6 +314,7 @@ contract AltexeraSecureVault is ReentrancyGuard {
     }
 
     /// @notice Business days of floor payouts covered by the pool plus the reserve.
+    /// @dev Accounting coverage. This remains the deposit gate, even though the reserve sits in Aave.
     function coverageDays(address token) external view returns (uint256) {
         bool isBnb = token == address(WBNB);
         if (!isBnb && token != address(USDT)) revert InvalidToken();
@@ -321,6 +323,18 @@ contract AltexeraSecureVault is ReentrancyGuard {
         uint256 funds = isBnb
             ? L.protocolRevenuePoolBnb + L.reserveFundBnb
             : L.protocolRevenuePoolUsdt + L.reserveFundUsdt;
+        return funds / load;
+    }
+
+    /// @notice Business days of floor payouts covered by the liquid revenue pool only.
+    /// @dev ALT-06 monitoring view: excludes `reserveFund`, which is supplied to Aave and may not be
+    ///      immediately withdrawable. It is deliberately not used by the deposit coverage gate.
+    function liquidCoverageDays(address token) external view returns (uint256) {
+        bool isBnb = token == address(WBNB);
+        if (!isBnb && token != address(USDT)) revert InvalidToken();
+        uint256 load = isBnb ? L.bnbMinLoad : L.usdtMinLoad;
+        if (load == 0) return type(uint256).max;
+        uint256 funds = isBnb ? L.protocolRevenuePoolBnb : L.protocolRevenuePoolUsdt;
         return funds / load;
     }
 
@@ -350,6 +364,50 @@ contract AltexeraSecureVault is ReentrancyGuard {
             + L.totalUnfundedYieldBnb;
 
         solvent = usdtAssets >= usdtLiabilities && bnbAssets >= bnbLiabilities;
+    }
+
+    /// @notice Compares booked supplied assets with the yield source's actual supplied balance.
+    /// @dev ALT-03 monitoring view. The actual read uses the same safe fallback as `harvest`:
+    ///      adapter `suppliedBalance` first, then the Aave aToken balance. A failed read reports zero.
+    ///      `usdtDelta` / `bnbDelta` are `actual - booked`, so a negative value means the external
+    ///      protocol holds less than the vault's books claim.
+    function getActualSolvency()
+        external
+        view
+        returns (
+            uint256 usdtSuppliedActual,
+            uint256 usdtSuppliedBooked,
+            uint256 bnbSuppliedActual,
+            uint256 bnbSuppliedBooked,
+            int256 usdtDelta,
+            int256 bnbDelta,
+            uint256 liquidUsdt,
+            uint256 liquidBnb
+        )
+    {
+        usdtSuppliedActual = _actualSuppliedBalance(address(USDT));
+        bnbSuppliedActual = _actualSuppliedBalance(address(WBNB));
+        usdtSuppliedBooked = L.principalInYieldUsdt + L.reserveFundUsdt;
+        bnbSuppliedBooked = L.principalInYieldBnb + L.reserveFundBnb;
+        usdtDelta = int256(usdtSuppliedActual) - int256(usdtSuppliedBooked);
+        bnbDelta = int256(bnbSuppliedActual) - int256(bnbSuppliedBooked);
+        liquidUsdt = L.liquidBufferUsdt + L.protocolRevenuePoolUsdt;
+        liquidBnb = L.liquidBufferBnb + L.protocolRevenuePoolBnb;
+    }
+
+    /// @dev Mirrors YieldEngine's safe supplied-balance reader without adding a public library entry
+    ///      point: an adapter can expose `suppliedBalance`, while the raw Aave Pool requires the
+    ///      aToken balance from `getReserveData`. A failed read is reported as zero, not a revert.
+    function _actualSuppliedBalance(address asset) internal view returns (uint256) {
+        try YIELD_SOURCE.suppliedBalance(asset, address(this)) returns (uint256 b) {
+            return b;
+        } catch {}
+        try IAaveV3Pool(address(YIELD_SOURCE)).getReserveData(asset) returns (IAaveV3Pool.ReserveData memory data) {
+            if (data.aTokenAddress == address(0)) return 0;
+            return IERC20(data.aTokenAddress).balanceOf(address(this));
+        } catch {
+            return 0;
+        }
     }
 
     /// @notice Exit penalty for a stake: the greater of 2% of remaining principal and referral already paid.
