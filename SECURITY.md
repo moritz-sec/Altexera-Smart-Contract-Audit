@@ -21,7 +21,8 @@ The mathematical yield accrual and settlement logic has been verified; however, 
 80% of every deposit goes to the `YIELD_SOURCE` address set at deployment. Before depositing, check on BscScan that:
 - the vault **and its three linked libraries** (`YieldEngine`, `SlotBook`, `SlotCalendar`) are verified and match this repository;
 - `YIELD_SOURCE()` is the Aave V3 BNB Pool listed at <https://aave.com/docs/resources/addresses>;
-- `USDT()` is `0x55d398326f99059fF775485246999027B3197955` and `WBNB()` is `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c`.
+- `USDT()` is `0x55d398326f99059fF775485246999027B3197955` and `WBNB()` is `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c`;
+- `botManager()` is a contract address you trust (production recommendation: a multisig). The contract does not verify that it is a multisig.
 
 If any of these do not match, the non-custodial claim does not hold.
 
@@ -35,7 +36,7 @@ The pool is filled only by what bots report as profit. The contract cannot verif
 
 ## Early exit costs more than 2%
 
-`emergencyWithdraw` returns your principal minus a penalty. The penalty is **2%, or the total referral bonus already paid to your uplines on that deposit, whichever is larger**. Depending on your uplines' ranks, that bonus can be **11% to 55%** of your deposit. Unpaid yield, and all locked yield on Long plans, is forfeited.
+`emergencyWithdraw` returns your principal minus a penalty. The penalty is **2%, or the total referral bonus already paid to your uplines on that deposit, whichever is larger**. Depending on your uplines' ranks, that referral total can be **11% to 55%** of your deposit — the 11–55% figure is the sum of referral credits, while the penalty itself is `max(2%, referral already paid)`. Unpaid yield, and all locked yield on Long plans, is forfeited.
 
 Referral credits wait 7 days before they can be paid. An exit within those 7 days cancels them and costs only 2%.
 
