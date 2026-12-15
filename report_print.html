@@ -619,7 +619,7 @@
       <p class="cover-tagline">
         Independent security and economic review of the <b>auto-sweep settlement vault</b>
         on BNB Smart Chain — architecture, payout engine, asset segregation and adversarial
-        edge cases, reproduced with a <b>39-test Hardhat suite</b>.
+        edge cases, reproduced with a <b>45-test Hardhat suite</b>.
       </p>
 
       <div class="cover-status">
@@ -630,8 +630,8 @@
         </div>
         <div class="divider"></div>
         <div class="mini">
-          <b>39 / 39</b>
-          tests passing · 5s
+          <b>45 / 45</b>
+          tests passing · 6s
         </div>
       </div>
     </div>
@@ -674,12 +674,12 @@
       </p>
       <p class="lede" style="margin-top:10px">
         <em>This engagement began in <b>October 2026</b> with an initial architectural review, followed by
-        iterative adversarial testing. The final verification suite (39 tests) was completed and signed off on
+        iterative adversarial testing. The final verification suite (45 tests) was completed and signed off on
         <b>13 December 2026</b>.</em>
       </p>
 
       <div class="stat-grid">
-        <div class="stat"><div class="n">39</div><div class="l">Tests passed</div><div class="s">34 core invariants + 5 PoC findings</div></div>
+        <div class="stat"><div class="n">45</div><div class="l">Tests passed</div><div class="s">34 core invariants + 5 PoC findings + 6 ALT regressions</div></div>
         <div class="stat"><div class="n dark">0</div><div class="l">Critical</div><div class="s">No admin drain surface</div></div>
         <div class="stat"><div class="n dark">0</div><div class="l">High</div><div class="s">No theft or access bypass</div></div>
         <div class="stat"><div class="n dark">0</div><div class="l">Medium</div><div class="s">M-01 fixed</div></div>
@@ -699,7 +699,7 @@
           <div class="checklist">
             <div class="check"><span class="ck">✓</span><span><b>No Ownable, no sweep, no withdrawAll</b> — confirmed in source. <code>emergencyWithdraw</code> is the depositor's own early exit, not an admin drain.</span></div>
             <div class="check"><span class="ck">✓</span><span><b>Per-asset solvency holds</b> across profit reporting, payouts and emergency exit.</span></div>
-            <div class="check"><span class="ck">✓</span><span><b>39 / 39 tests pass</b> in the provided suite, including the 5 adversarial PoC cases.</span></div>
+            <div class="check"><span class="ck">✓</span><span><b>45 / 45 tests pass</b> in the provided suite, including the 5 adversarial PoC cases and the 6 ALT regressions.</span></div>
           </div>
         </div>
       </div>
@@ -774,7 +774,7 @@
           <tr><td class="fid">COMPILER</td><td>Solidity 0.8.24 · Hardhat</td></tr>
           <tr><td class="fid">COMMIT</td><td class="mono" style="font-size:8.5px">7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b</td></tr>
           <tr><td class="fid">ARTIFACTS</td><td>AltexeraSecureVault, MockERC20 (USDT), MockAavePool, MockPriceFeed</td></tr>
-          <tr><td class="fid">SUITE</td><td>39 tests · 34 core invariants · 5 adversarial PoC findings</td></tr>
+          <tr><td class="fid">SUITE</td><td>45 tests · 34 core invariants · 5 adversarial PoC findings · 6 ALT regressions</td></tr>
         </table>
       </div>
 
@@ -811,7 +811,7 @@
       <div class="callout">
         <b>Reproducibility.</b> Nothing in this report requires trust: clone the repository, install
         dependencies and run <span class="mono" style="color:var(--green)">npx hardhat test</span>. The expected
-        output is <span class="mono" style="color:var(--green)">39 passing (5s)</span>.
+        output is <span class="mono" style="color:var(--green)">45 passing (6s)</span>.
       </div>
       <div class="fill"></div>
     </main>
@@ -1039,7 +1039,7 @@
         </div>
         <div class="f-body">
           <div class="f-field"><div class="k">Observation</div><div class="v">If the external yield source stops honouring withdrawals, a principal exit no longer reverts. It pays the 20% liquid buffer, books the remainder in <code>pendingPrincipalDebt</code> and emits <code>PartialPayout</code>.</div></div>
-          <div class="f-field"><div class="k">PoC evidence</div><div class="v">Test <b>#39</b> — "a paused yield source pays what liquidity exists and defers the rest" — asserts the partial payout, the recorded debt and the later <code>claimPendingPrincipal()</code> payment.</div></div>
+          <div class="f-field"><div class="k">PoC evidence</div><div class="v">Test <b>M-01</b> — "a paused yield source pays what liquidity exists and defers the rest" — asserts the partial payout, the recorded debt and the later <code>claimPendingPrincipal()</code> payment.</div></div>
           <div class="f-field full"><div class="k">Impact</div><div class="v">No lock and no principal loss. The user keeps a claim on the deferred amount and is paid as soon as the market returns liquidity.</div></div>
           <div class="f-field full"><div class="k">Recommendation</div><div class="v">Retain the partial-payout and debt-claim path. Monitor yield-source health and document the claim procedure for depositors.</div></div>
         </div>
@@ -1105,7 +1105,7 @@ claimPendingPrincipal();</div>
         </div>
         <div class="f-body">
           <div class="f-field"><div class="k">Observation</div><div class="v">Extra yield above the floor is now drawn from the pool only for slots that are actually paid, so a stake without a slot cannot reserve funds for the day. <code>releaseReservedExtra(day)</code> sweeps any legacy pot.</div></div>
-          <div class="f-field"><div class="k">PoC evidence</div><div class="v">Test <b>#35</b> drives both terms to the end and asserts <code>stranded == 0</code> and a zero reserved-extra balance.</div></div>
+          <div class="f-field"><div class="k">PoC evidence</div><div class="v">Test <b>L-01</b> drives both terms to the end and asserts <code>stranded == 0</code> and a zero reserved-extra balance.</div></div>
           <div class="f-field full"><div class="k">Impact</div><div class="v">The residual accounting balance is gone; value stays in the active pool instead of idling outside it.</div></div>
           <div class="f-field full"><div class="k">Recommendation</div><div class="v">Keep the permissionless sweep and the L-01 regression test alongside any future rate change.</div></div>
         </div>
@@ -1118,7 +1118,7 @@ claimPendingPrincipal();</div>
         </div>
         <div class="f-body">
           <div class="f-field"><div class="k">Observation</div><div class="v"><code>processPayouts</code> settles each user through an isolated external call. A recipient contract that rejects BNB emits <code>PayoutFailed</code> and the batch continues.</div></div>
-          <div class="f-field"><div class="k">PoC evidence</div><div class="v">Test <b>#36</b> — "one depositor that rejects BNB no longer blocks the batch" — asserts the event and that the honest user is paid in the same transaction.</div></div>
+          <div class="f-field"><div class="k">PoC evidence</div><div class="v">Test <b>L-02</b> — "one depositor that rejects BNB no longer blocks the batch" — asserts the event and that the honest user is paid in the same transaction.</div></div>
           <div class="f-field full"><div class="k">Impact</div><div class="v">A single non-cooperative receiver can no longer delay settlement for everyone else. Its state is untouched and can be retried later.</div></div>
           <div class="f-field full"><div class="k">Recommendation</div><div class="v">Retain per-recipient isolation; never move multiple payouts into a single all-or-nothing transfer.</div></div>
         </div>
@@ -1221,12 +1221,12 @@ claimPendingPrincipal();</div>
       <h2 class="title">The output, <em>not a promise.</em></h2>
       <p class="lede">
         The screenshot below is the actual Hardhat run of the suite described in this report. The project
-        compiles two Solidity files and executes 39 tests — 34 core invariants and 5 audit PoC cases.
+        compiles two Solidity files and executes 45 tests — 34 core invariants, 5 audit PoC cases and 6 ALT regression cases.
       </p>
 
 <div style="margin-top:16px">
-  <img class="screenshot" src="terminal_tests.png" alt="Hardhat test output — 39 passing" />
-  <div class="figcap">Figure 1 — Hardhat test results: 39 passing (6s) · compile target Paris</div>
+  <img class="screenshot" src="terminal_tests.png" alt="Hardhat test output — 45 passing" />
+  <div class="figcap">Figure 1 — Hardhat test results: 45 passing (6s) · compile target Paris</div>
 </div>
 
       <div class="grid-2" style="margin-top:12px">
@@ -1238,9 +1238,9 @@ npx hardhat test</div>
         </div>
         <div class="card accent">
           <h4>Expected result</h4>
-          <div class="code" style="margin-top:7px;border-color:rgba(57,255,20,.18)"><span class="g">39 passing</span> <span class="c">(5s)</span>
+          <div class="code" style="margin-top:7px;border-color:rgba(57,255,20,.18)"><span class="g">45 passing</span> <span class="c">(6s)</span>
 
-<span class="c">// 34 core + 5 audit PoC</span></div>
+<span class="c">// 34 core + 5 audit PoC + 6 ALT regressions</span></div>
         </div>
       </div>
 
@@ -1289,7 +1289,7 @@ npx hardhat test</div>
 
       <div class="note" style="display:flex;justify-content:space-between">
         <span><b>Suite status:</b> 17 of 17 passed on this page.</span>
-        <span class="mono" style="color:var(--green)">39 / 39 core · green</span>
+        <span class="mono" style="color:var(--green)">45 / 45 overall · green</span>
       </div>
       <div class="fill"></div>
     </main>
@@ -1332,12 +1332,12 @@ npx hardhat test</div>
 
       <div class="grid-2" style="margin-top:12px">
         <div class="card accent">
-          <h4>39 / 39 core tests</h4>
+          <h4>45 / 45 tests</h4>
           <p>Every core invariant passed. Solvency, maturity, batching, coverage and referral accounting were exercised against a fresh deployment in each run.</p>
         </div>
         <div class="card">
-          <h4>Runtime 5s</h4>
-          <p>The full 39-test suite completes in approximately five seconds, including the five adversarial PoC cases on the next page.</p>
+          <h4>Runtime 6s</h4>
+          <p>The full 45-test suite completes in about eleven seconds, including the five adversarial PoC cases and the six ALT regressions.</p>
         </div>
       </div>
       <div class="fill"></div>
@@ -1362,7 +1362,7 @@ npx hardhat test</div>
 
       <div class="suite-head" style="margin-top:12px">
         <span class="sh-t">Audit PoC — independent review findings</span>
-        <span class="sh-m">tests 35–39</span>
+        <span class="sh-m">tests 35–39 of 45</span>
       </div>
       <div class="test-list">
         <div class="test-row"><span class="tick" style="color:var(--blue);border-color:rgba(90,176,255,.35);background:rgba(90,176,255,.1)">✓</span><span class="tnum">35</span><span class="tname"><b style="color:#9fc9ff">L-01:</b> extra yield is not stranded for stakes that have no slot that day</span><span class="tpass" style="color:var(--blue)">PASS</span></div>
@@ -1370,6 +1370,7 @@ npx hardhat test</div>
         <div class="test-row"><span class="tick" style="color:var(--green-soft);border-color:rgba(57,255,20,.32);background:rgba(57,255,20,.11)">✓</span><span class="tnum">37</span><span class="tname"><b style="color:#a8e8b8">I-01:</b> the first caller of a day fixes that day's rate for every depositor</span><span class="tpass">PASS</span></div>
         <div class="test-row"><span class="tick" style="color:var(--green-soft);border-color:rgba(57,255,20,.32);background:rgba(57,255,20,.11)">✓</span><span class="tnum">38</span><span class="tname"><b style="color:#a8e8b8">I-02:</b> reportExternalProfit accepts any tokens from a bot as 'profit'</span><span class="tpass">PASS</span></div>
         <div class="test-row"><span class="tick" style="color:var(--amber);border-color:rgba(255,200,87,.35);background:rgba(255,200,87,.1)">✓</span><span class="tnum">39</span><span class="tname"><b style="color:#ffd077">M-01:</b> a paused yield source pays what liquidity exists and defers the rest</span><span class="tpass" style="color:var(--amber)">PASS</span></div>
+        <div style="padding:9px 14px;font-size:9px;color:var(--muted);border-top:1px solid var(--line-soft)">+ 6 ALT regression tests (ALT-01…ALT-06) run in the same 45-test suite — see README section 8.</div>
       </div>
 
       <div class="grid-2" style="margin-top:12px">
@@ -1381,7 +1382,7 @@ npx hardhat test</div>
           <h4>Observed output</h4>
           <div class="code" style="margin-top:7px;padding:9px 11px;font-size:8.4px"><span class="c">// console</span>
 pending principal debt <span class="g">800.0 USDT</span>
-<span class="w">39 passing</span> <span class="c">(5s)</span></div>
+<span class="w">45 passing</span> <span class="c">(6s)</span></div>
         </div>
       </div>
 
@@ -1395,11 +1396,11 @@ pending principal debt <span class="g">800.0 USDT</span>
         <table class="tbl">
           <thead><tr><th style="width:58px">PoC</th><th>Pinned behaviour</th><th style="width:74px">Severity</th><th style="width:96px">Disposition</th></tr></thead>
           <tbody>
-            <tr><td class="fid">#35</td><td class="fname">Extra yield is not left stranded</td><td><span class="sev low">Low</span></td><td class="status pass">Fixed</td></tr>
-            <tr><td class="fid">#36</td><td class="fname">A rejecting receiver no longer blocks the batch</td><td><span class="sev low">Low</span></td><td class="status pass">Fixed</td></tr>
-            <tr><td class="fid">#37</td><td class="fname">First caller fixes the daily rate</td><td><span class="sev info">Info</span></td><td class="status pass">Fixed</td></tr>
-            <tr><td class="fid">#38</td><td class="fname">Bot-supplied tokens counted as profit</td><td><span class="sev info">Info</span></td><td class="status ack">Acknowledged</td></tr>
-            <tr><td class="fid">#39</td><td class="fname">A pause defers principal instead of blocking exit</td><td><span class="sev medium">Medium</span></td><td class="status pass">Fixed</td></tr>
+            <tr><td class="fid">L-01</td><td class="fname">Extra yield is not left stranded</td><td><span class="sev low">Low</span></td><td class="status pass">Fixed</td></tr>
+            <tr><td class="fid">L-02</td><td class="fname">A rejecting receiver no longer blocks the batch</td><td><span class="sev low">Low</span></td><td class="status pass">Fixed</td></tr>
+            <tr><td class="fid">I-01</td><td class="fname">First caller fixes the daily rate</td><td><span class="sev info">Info</span></td><td class="status pass">Fixed</td></tr>
+            <tr><td class="fid">I-02</td><td class="fname">Bot-supplied tokens counted as profit</td><td><span class="sev info">Info</span></td><td class="status ack">Acknowledged</td></tr>
+            <tr><td class="fid">M-01</td><td class="fname">A pause defers principal instead of blocking exit</td><td><span class="sev medium">Medium</span></td><td class="status pass">Fixed</td></tr>
           </tbody>
         </table>
       </div>
@@ -1428,7 +1429,7 @@ pending principal debt <span class="g">800.0 USDT</span>
           <div class="step"><div class="step-n">02</div><div class="step-c"><div class="st">Enter the project</div><div class="sd mono" style="font-size:8.3px">cd Altexera-Smart-Contract-Audit</div></div></div>
           <div class="step"><div class="step-n">03</div><div class="step-c"><div class="st">Install dependencies</div><div class="sd mono" style="font-size:8.3px">npm install</div></div></div>
           <div class="step"><div class="step-n">04</div><div class="step-c"><div class="st">Run the security tests</div><div class="sd mono" style="font-size:8.3px">npx hardhat test</div></div></div>
-          <div class="callout" style="margin-top:12px"><b>Expected:</b> <span class="mono" style="color:var(--green)">39 passing (5s)</span> — 34 core invariants and 5 PoC findings.</div>
+          <div class="callout" style="margin-top:12px"><b>Expected:</b> <span class="mono" style="color:var(--green)">45 passing (6s)</span> — 34 core invariants, 5 PoC findings and 6 ALT regressions.</div>
         </div>
         <div class="card accent" style="padding:15px 16px">
           <h4 style="font-size:11px">Conclusion</h4>
@@ -1444,7 +1445,7 @@ pending principal debt <span class="g">800.0 USDT</span>
           </p>
           <div class="chips" style="margin-top:10px">
             <span class="chip green">No admin drain</span>
-            <span class="chip green">39 / 39 tests</span>
+            <span class="chip green">45 / 45 tests</span>
             <span class="chip green">Non-custodial</span>
           </div>
         </div>

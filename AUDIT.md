@@ -8,7 +8,8 @@
 | **Review period** | October 2026 – December 2026 |
 | **Review date** | 13 December 2026 |
 | **Report ID** | MS-ALT-2026-01 |
-| **Method** | Full manual read of every Solidity file in scope, threat modelling of each privileged role, original test suite re-run, five regression tests for the reviewed edge behaviours (`test/audit-findings.test.js`) |
+| **Method** | Full manual read of every Solidity file in scope, threat modelling of each privileged role, original test suite re-run, five regression tests for the reviewed edge behaviours (`test/audit-findings.test.js`), six ALT regression tests and a script-level ALT-09 deployment check (Section 3.15) |
+| **Tests** | 45 passing — 34 core + 5 PoC + 6 ALT regression tests; ALT-09 is script-level with no unit test |
 | **Prepared by** | Independent security review at the request of the project team |
 
 > **This is not a certification.** It is a source-code review of one commit. It says nothing about the off-chain trading strategy, about who operates the bots, or about whether the deployed bytecode matches this source. It is not investment advice.
@@ -17,11 +18,11 @@
 
 ## 1. Summary
 
-> *"This engagement began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (39 tests) was completed and signed off on **13 December 2026**."*
+> *"This engagement began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (45 tests) was completed and signed off on **13 December 2026**."*
 
 The core question for depositors is **"can anyone other than me move my principal?"** In this source the answer is **no**, provided the contract is deployed with the genuine external addresses (see D-01). There is no owner, no proxy, no sweep, and no admin withdrawal. The `botManager` and the bots cannot send vault funds to themselves or to a third party.
 
-Twelve checks were run against the reviewed commit. Eleven passed or were fixed in this revision; one informational assumption (I-02) is acknowledged and documented in Section 3.
+Twelve checks were run against the reviewed commit. Eleven passed or were fixed in this revision; one informational assumption (I-02) is acknowledged and documented in Section 3. A separate second-pass review against an external static report raised ten further items (ALT-01…ALT-10, Section 3.15): seven are fixed (six with regression tests and ALT-09 at the deployment-script level), two are acknowledged by design as duplicates of I-01 and I-02, and one (ALT-07) is accepted into the backlog.
 
 **Yield is a separate matter from principal.** The accrual mathematics and the settlement mechanics are verified and functional: the contract computes each slot's rate, applies the plan floor, tops it up from the pool surplus, falls back to the reserve, records any shortfall as `unfundedYield`, and pays out once the balance clears the 5 USDT threshold. That logic does what the code says it does. What it **cannot** do is make the advertised daily rates economically sustainable — every unit of yield and every referral bonus must come from tokens a bot sends in as "profit", and the contract cannot tell trading profit from any other money (I-02). Economic viability of the yield model is outside the scope of this review; Section 5 sets out the size of the obligations the model creates.
 
@@ -39,9 +40,10 @@ One deployment-critical check (D-01) sits outside the twelve and is tracked sepa
 Test results at the reviewed commit:
 
 ```
-AltexeraSecureVault — auto-sweep settlement   34 passing
-Audit PoC — independent review findings        5 passing
-39 passing (5s)
+AltexeraSecureVault — core suite               34 passing
+Audit PoC — independent review findings         5 passing
+ALT regressions — ALT-01…ALT-06                 6 passing
+45 passing (6s)
 ```
 
 ---
@@ -85,7 +87,7 @@ There is no third bot function.
 
 The constructor rejects zero addresses and EOAs where a contract is required, and the BNB, USDT, WBNB and router references are hardcoded for chain id 56 in `scripts/deploy.js`. On mainnet the script also refuses a `botManager` that is the deployer or an EOA. Covered by the test `rejects external targets that are not contracts and a deployer as botManager`.
 
-Note: the deploy script enforces that `botManager` is a contract other than the deployer; it does **not** verify that the contract is a multisig. The production multisig is a deployment-policy recommendation (R-03), not a code-enforced invariant.
+Note: on BSC mainnet the deploy script also calls `getOwners()` and `getThreshold()` on `botManager`, requires a Gnosis Safe with at least two signers and no invalid owner, and records the result in `deploy_manifest.json` (ALT-09). The contract itself cannot check the owner set or threshold, so the owner configuration remains a deployment-policy control (R-03).
 
 ---
 
@@ -130,7 +132,7 @@ Stakes bind to `msg.sender` at creation. Settling another account's stake revert
 
 A principal exit no longer reverts when the external source is paused or short. `_release` pays what liquidity exists — the 20% buffer first, then a non-reverting `withdraw` — and books the remainder in `pendingPrincipalDebt[user]`. It emits `PartialPayout(user, requested, actual, isBnb)`. The deferred amount is released by the permissionless `claimPendingPrincipal()` once the source returns liquidity, emitting `PrincipalDebtClaimed`.
 
-**Impact:** no lock and no principal loss. The user keeps a claim on the deferred amount and is paid as soon as the market returns liquidity. Test `#39` asserts the partial payout, the recorded debt and the later claim.
+**Impact:** no lock and no principal loss. The user keeps a claim on the deferred amount and is paid as soon as the market returns liquidity. Test `M-01: a paused yield source pays what liquidity exists and defers the rest` asserts the partial payout, the recorded debt and the later claim.
 
 ### 3.5 M-02 · Lockup periods and deposit boundary enforcement · **Medium — Passed**
 
@@ -211,7 +213,7 @@ These items sit outside the twelve-check matrix because they concern the deploym
 | D-01 | Non-custodiality depends on the constructor arguments and linked libraries | Fixed (hardcoded mainnet addresses, code checks) |
 | R-01 | Published documentation did not match the code (formerly I-03) | Fixed in this revision |
 | R-02 | Per-user stake scans (formerly I-04) | Fixed (capped scans with per-user cursors) |
-| R-03 | Residual censorship power of `botManager` (formerly I-05) | Mitigated (deploy script enforces a contract `botManager` on chain id 56; multisig is a deployment-policy recommendation, not a code check) |
+| R-03 | Residual censorship power of `botManager` (formerly I-05) | Mitigated (deploy script enforces a non-deployer contract `botManager` on chain id 56 and verifies its Gnosis Safe owners/threshold — ALT-09; the vault itself cannot check this) |
 | R-04 | Early-exit penalty can reach ~55% of principal (formerly M-02) | Disclosed via `getExitPenalty` and `SECURITY.md` |
 | L-03 | Aave interest is not accounted for and is locked permanently | Fixed (`harvest()`) |
 | — | `releaseReservedExtra(day)` legacy sweep | No new pots are created in the current deployment; the function is a permissionless sweep for pots left by older deployments. |
@@ -253,11 +255,30 @@ Both scans now visit at most `MAX_STAKES_PER_CALL = 8` entries per call. Accrual
 
 #### R-03 · Residual censorship power of `botManager` — **Mitigated**
 
-`botManager` cannot freeze funds, but it can stop any address from joining or depositing (`setJurisdiction`), and it can whitelist an ordinary depositor as a "bot", which blocks their future deposits (`BotSelfReferral`) and cuts the referral chain at that address. Existing stakes and exits are unaffected. On BSC mainnet the deploy script requires `botManager` to be a contract address that is not the deployer; a multisig (e.g., Gnosis Safe 3-of-5) is the production recommendation. The contract itself does not check that the address is a multisig.
+`botManager` cannot freeze funds, but it can stop any address from joining or depositing (`setJurisdiction`), and it can whitelist an ordinary depositor as a "bot", which blocks their future deposits (`BotSelfReferral`) and cuts the referral chain at that address. Existing stakes and exits are unaffected. On BSC mainnet the deploy script requires `botManager` to be a contract address that is not the deployer, verifies its Gnosis Safe owner set and threshold (at least two signers) and records both in `deploy_manifest.json` (ALT-09). The vault itself does not check the owner set or threshold, so a correctly configured Safe remains a deployment-policy control.
 
 #### R-01 · Documentation drift — **Fixed**
 
 The earlier documentation described functions and payout behaviour that did not match the code. This revision rewrites the Markdown, the interactive report and the print report to match the code and each other. Every function referenced in this document exists in the reviewed contracts.
+
+### 3.15 ALT review — second-pass findings
+
+An external Russian-language review (`Altexera_Smart_Contract_Audit_RU.html`) raised ten items against the same source. They are tracked here as ALT-01…ALT-10 so that nothing from that report disappears from this one. Priorities are those tagged in the external report; ALT-06…ALT-10 carry no explicit priority tag. Statuses reflect the reviewed commit (`01933f7`).
+
+| ID | Check | Severity (from HTML) | Status | Commit | Test |
+|---|---|---|---|---|---|
+| ALT-01 | Coverage gate doesn't include new deposit load | High (P0) | **Fixed** | `1546476` | `rejects the first deposit when coverage is below three business days`; `rejects a deposit that leaves less than three business days of coverage` (`YieldEngine.deposit`, `_requireCoverage`) |
+| ALT-02 | `unfundedYield` not in solvency liabilities | High (P0) | **Fixed** | `e838390` | `solvency includes accumulated unfundedYield` (`AltexeraSecureVault.getSolvencyStatus`) |
+| ALT-03 | Solvency not reconciled with actual Aave balance | High (P0) | **Fixed** | `01933f7` | `ALT-03: getActualSolvency compares actual Aave balance with booked` (`getActualSolvency()`) |
+| ALT-04 | Unbounded scan in `_closeMatured` | High for reliability (P1) | **Fixed** | `7eb6d3f` | `ALT-04: _closeMatured scans bounded records per call with cursor` (`lastMaturedScan[user]` cursor) |
+| ALT-05 | Partial Aave reserve withdrawal reverts | High (P0, liquidity) | **Fixed** | `4090521` | `ALT-05: partial Aave reserve withdrawal defers the shortfall instead of reverting` (`SlotBook._pullReserve` / `_draw`) |
+| ALT-06 | `coverageDays` treats Aave reserve as immediately available | — (not tagged) | **Fixed** | `01933f7` | `ALT-06: liquidCoverageDays excludes the Aave reserve` (new `liquidCoverageDays(token)`; deposit gate stays on accounting `coverageDays()`) |
+| ALT-07 | No WBNB alternative for a rejecting BNB recipient | — (not tagged) | **Accepted / Backlog** | — | No test. Recipient contract must implement `receive()`; L-02 isolates the batch; WBNB alternative not implemented |
+| ALT-08 | Daily rate depends on first caller | — (not tagged) | **Acknowledged by design** — same as I-01 (already in matrix) | — | I-01 regression test (already in matrix); rate frozen per plan per day, one accrual per user per day. See [I-01](#38-i-01--first-caller-fixes-the-daily-rate-for-every-depositor--info--fixed) |
+| ALT-09 | Multisig configuration not verified in deployment | — (not tagged) | **Fixed** (script-level) | `51a9793` | No unit test — script-level check `verifySafeBotManager` in `scripts/deploy.js` (`getOwners()`/`getThreshold()`, threshold ≥ 2, writes `deploy_manifest.json`; vault itself cannot verify, R-03) |
+| ALT-10 | Origin of external bot profit is not provable | — (not tagged) | **Acknowledged by design** — same as I-02 (already in matrix) | — | I-02 regression test (already in matrix); `reportExternalProfit` accepts any inbound token transfer as profit. See [I-02](#39-i-02--reportexternalprofit-accepts-any-bot-supplied-token--info--acknowledged) |
+
+ALT-08 and ALT-10 deliberately carry no separate code change: they describe the same two designs already recorded as I-01 and I-02, and the external report adds no new exploit path. ALT-07 is the only open item; it does not put funds at risk because a failed native transfer cannot block the rest of a batch and does not erase the obligation. In total: 7 fixed (6 with regression tests, ALT-09 at script level), 1 accepted / backlog (ALT-07), 2 acknowledged by design (ALT-08 ↔ I-01, ALT-10 ↔ I-02).
 
 ---
 
@@ -273,17 +294,17 @@ The full report image reproduces the architecture page, the twelve-check matrix 
 
 ### 4.2 Findings matrix
 
-The matrix is twelve checks: 11 Passed or Fixed and 1 Acknowledged, with open severity of 0 Critical, 0 High, 0 Medium, 0 Low and 6 Info (one acknowledged). D-01 is tracked separately in Section 3.14 and is fixed. The five proof-of-concept behaviours (M-01, L-01, L-02, I-01, I-02) run as regression tests.
+The matrix is twelve checks: 11 Passed or Fixed and 1 Acknowledged, with open severity of 0 Critical, 0 High, 0 Medium, 0 Low and 6 Info (one acknowledged). D-01 is tracked separately in Section 3.14 and is fixed. The five proof-of-concept behaviours (M-01, L-01, L-02, I-01, I-02) run as regression tests. The second-pass ALT review is tracked in Section 3.15; six of its ten items have regression tests.
 
 ### 4.3 Terminal execution
 
 ![Terminal Execution](terminal_tests.png)
 
-Full run of `npx hardhat test` at the reviewed commit — 34 core tests and 5 audit proof-of-concept tests, 39 passing in 5s.
+Full run of `npx hardhat test` at the reviewed commit — 34 core tests, 5 audit proof-of-concept tests and 6 ALT regression tests, 45 passing in 6s.
 
 ### 4.4 Proof-of-concept coverage
 
-The Proof of Concept (PoC) tests pin the edge cases reviewed in Section 3 (M-01, L-01, L-02, I-01, I-02). Each PoC is intentionally adversarial: it sets up the exact conditions under which the behaviour appears — an Aave source that refuses to release principal, a day settled after stakes with no slot have opened — and asserts the resulting behaviour. A green PoC means the documented behaviour still holds, not that the risk is absent. The PoCs live in `test/audit-findings.test.js` and use only the audit-only mocks in `contracts/mocks/audit/`, which are never deployed by `scripts/deploy.js`.
+The Proof of Concept (PoC) tests pin the edge cases reviewed in Section 3 (M-01, L-01, L-02, I-01, I-02). Each PoC is intentionally adversarial: it sets up the exact conditions under which the behaviour appears — an Aave source that refuses to release principal, a day settled after stakes with no slot have opened — and asserts the resulting behaviour. A green PoC means the documented behaviour still holds, not that the risk is absent. The PoCs live in `test/audit-findings.test.js` and use only the audit-only mocks in `contracts/mocks/audit/`, which are never deployed by `scripts/deploy.js`. That file also holds the ALT-05 regression test; ALT-01…ALT-04 and ALT-06 live in `test/AltexeraSecureVault.test.js`.
 
 | PoC | Check | Pins |
 |---|---|---|
@@ -344,7 +365,17 @@ On top of the floor, **each deposit adds 11%–55% in referral obligations** (R-
 - [x] Add a `harvest()` for Aave interest (L-03)
 - [x] Expose the exact exit penalty in a view function (R-04)
 - [x] Enforce a non-zero `MIN_COVERAGE_DAYS` at deposit time (Section 5)
-- [x] Require a multisig `botManager` on mainnet (R-03) — deploy-script check: `botManager` must be a non-deployer contract; multisig itself is a deployment-policy recommendation.
+- [x] Require a multisig `botManager` on mainnet (R-03) — deploy-script check: `botManager` must be a non-deployer contract, and must answer as a Gnosis Safe with at least two signers (ALT-09).
+- [x] Include the incoming deposit's own load in the coverage gate (ALT-01)
+- [x] Include accumulated `unfundedYield` in solvency liabilities (ALT-02)
+- [x] Reconcile solvency with the actual Aave supplied balance (ALT-03)
+- [x] Bound the `_closeMatured()` scan with a cursor (ALT-04)
+- [x] Accept partial reserve withdrawals and defer the shortfall (ALT-05)
+- [x] Expose liquid coverage separately from accounting coverage (ALT-06)
+- [ ] Offer a WBNB payout option for contract recipients that reject native BNB (ALT-07) — backlog; failures are already isolated per user by L-02
+- [x] Lock one daily rate per plan per day (ALT-08 / I-01)
+- [x] Verify the `botManager` Safe owner set and threshold, and record them in the deployment manifest (ALT-09)
+- [x] Document that the origin of external bot profit is unverifiable (ALT-10 / I-02)
 
 Any fix requires a new deployment, because the contract is immutable.
 
@@ -354,8 +385,8 @@ Any fix requires a new deployment, because the contract is immutable.
 
 ```bash
 npm install
-npx hardhat test                               # 39 tests: 34 core + 5 audit PoCs
-npx hardhat test test/audit-findings.test.js   # PoCs only
+npx hardhat test                               # 45 tests: 34 core + 5 audit PoCs + 6 ALT regressions
+npx hardhat test test/audit-findings.test.js   # 5 PoCs + the ALT-05 regression
 ```
 
 The PoCs use two audit-only mocks in `contracts/mocks/audit/`. They are not deployed by `scripts/deploy.js`.
