@@ -85,6 +85,8 @@ There is no third bot function.
 
 The constructor rejects zero addresses and EOAs where a contract is required, and the BNB, USDT, WBNB and router references are hardcoded for chain id 56 in `scripts/deploy.js`. On mainnet the script also refuses a `botManager` that is the deployer or an EOA. Covered by the test `rejects external targets that are not contracts and a deployer as botManager`.
 
+Note: the deploy script enforces that `botManager` is a contract other than the deployer; it does **not** verify that the contract is a multisig. The production multisig is a deployment-policy recommendation (R-03), not a code-enforced invariant.
+
 ---
 
 ## 3. Findings
@@ -209,7 +211,7 @@ These items sit outside the twelve-check matrix because they concern the deploym
 | D-01 | Non-custodiality depends on the constructor arguments and linked libraries | Fixed (hardcoded mainnet addresses, code checks) |
 | R-01 | Published documentation did not match the code (formerly I-03) | Fixed in this revision |
 | R-02 | Per-user stake scans (formerly I-04) | Fixed (capped scans with per-user cursors) |
-| R-03 | Residual censorship power of `botManager` (formerly I-05) | Mitigated (multisig enforced on chain id 56) |
+| R-03 | Residual censorship power of `botManager` (formerly I-05) | Mitigated (deploy script enforces a contract `botManager` on chain id 56; multisig is a deployment-policy recommendation, not a code check) |
 | R-04 | Early-exit penalty can reach ~55% of principal (formerly M-02) | Disclosed via `getExitPenalty` and `SECURITY.md` |
 | L-03 | Aave interest is not accounted for and is locked permanently | Fixed (`harvest()`) |
 
@@ -250,7 +252,7 @@ Both scans now visit at most `MAX_STAKES_PER_CALL = 8` entries per call. Accrual
 
 #### R-03 · Residual censorship power of `botManager` — **Mitigated**
 
-`botManager` cannot freeze funds, but it can stop any address from joining or depositing (`setJurisdiction`), and it can whitelist an ordinary depositor as a "bot", which blocks their future deposits (`BotSelfReferral`) and cuts the referral chain at that address. Existing stakes and exits are unaffected. On BSC mainnet the deploy script requires `botManager` to be a multisig contract, not an EOA.
+`botManager` cannot freeze funds, but it can stop any address from joining or depositing (`setJurisdiction`), and it can whitelist an ordinary depositor as a "bot", which blocks their future deposits (`BotSelfReferral`) and cuts the referral chain at that address. Existing stakes and exits are unaffected. On BSC mainnet the deploy script requires `botManager` to be a contract address that is not the deployer; a multisig (e.g., Gnosis Safe 3-of-5) is the production recommendation. The contract itself does not check that the address is a multisig.
 
 #### R-01 · Documentation drift — **Fixed**
 
@@ -300,7 +302,7 @@ This section is factual arithmetic from `initPlans` and `SlotCalendar`. It is no
 
 Slots are business days (Mon–Fri UTC). The floor is the yield the contract tries to pay from the pool, then the reserve, and otherwise records as `unfundedYield`.
 
-| Plan | Term | Slots | Profit at floor | Profit at cap | Floor, annualised (simple) |
+| Plan | Term | Slots | Profit at floor | Profit at cap | Floor, annualised (simple, business days) |
 |---|---|---|---|---|---|
 | 1 Basic (USDT) | 40 d | 28–30 | 21% | 27% | ~192% |
 | 2 Standard | 55 d | 39–40 | 37% | 48% | ~246% |
@@ -314,6 +316,8 @@ Slots are business days (Mon–Fri UTC). The floor is the yield the contract tri
 | 10 BNB Long | 360 d | 256–258 | 794% | 955% | ~805% |
 
 \* Plans 6–8 return principal inside the daily payment. The figures shown are net of principal.
+
+**Annualised column formula:** `floor daily rate × 260 business days`, simple (no compounding), expressed as a percentage of principal. For Long plans this yields `3.10% × 260 = 806%`, shown as ~805%; the column is a simple-business-day annualisation, not a calendar-year compounded figure.
 
 On top of the floor, **each deposit adds 11%–55% in referral obligations** (R-04), funded from the same pool.
 
@@ -339,7 +343,7 @@ On top of the floor, **each deposit adds 11%–55% in referral obligations** (R-
 - [x] Add a `harvest()` for Aave interest (L-03)
 - [x] Expose the exact exit penalty in a view function (R-04)
 - [x] Enforce a non-zero `MIN_COVERAGE_DAYS` at deposit time (Section 5)
-- [x] Require a multisig `botManager` on mainnet (R-03)
+- [x] Require a multisig `botManager` on mainnet (R-03) — deploy-script check: `botManager` must be a non-deployer contract; multisig itself is a deployment-policy recommendation.
 
 Any fix requires a new deployment, because the contract is immutable.
 
