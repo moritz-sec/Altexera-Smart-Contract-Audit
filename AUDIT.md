@@ -214,6 +214,7 @@ These items sit outside the twelve-check matrix because they concern the deploym
 | R-03 | Residual censorship power of `botManager` (formerly I-05) | Mitigated (deploy script enforces a contract `botManager` on chain id 56; multisig is a deployment-policy recommendation, not a code check) |
 | R-04 | Early-exit penalty can reach ~55% of principal (formerly M-02) | Disclosed via `getExitPenalty` and `SECURITY.md` |
 | L-03 | Aave interest is not accounted for and is locked permanently | Fixed (`harvest()`) |
+| — | `releaseReservedExtra(day)` legacy sweep | No new pots are created in the current deployment; the function is a permissionless sweep for pots left by older deployments. |
 
 #### D-01 · Non-custodiality depends on the constructor arguments and linked libraries — **Fixed**
 
