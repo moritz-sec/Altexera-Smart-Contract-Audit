@@ -430,17 +430,20 @@ library YieldEngine {
                     Credit storage credit = credits[c];
                     if (credit.referrer != referrer || credit.status != CREDIT_ESCROW) continue;
                     uint256 amount = credit.amount;
-                    if (SlotBook.draw(L, e, amount, info.isBnb, true) == 0) continue;
-                    credit.status = CREDIT_PENDING;
+                    uint256 got = SlotBook.draw(L, e, amount, info.isBnb, true);
+                    if (got == 0) continue;
+                    if (got == amount) credit.status = CREDIT_PENDING;
+                    else credit.amount = uint128(amount - got);
                     if (info.isBnb) {
-                        L.escrowedBonusesBnb[referrer][stakeId] = 0;
-                        L.pendingBonusesBnb[referrer] += amount;
-                        L.totalPendingBonusesBnb += amount;
+                        L.escrowedBonusesBnb[referrer][stakeId] = amount - got;
+                        L.pendingBonusesBnb[referrer] += got;
+                        L.totalPendingBonusesBnb += got;
                     } else {
-                        L.escrowedBonusesUsdt[referrer][stakeId] = 0;
-                        L.pendingBonusesUsdt[referrer] += amount;
-                        L.totalPendingBonusesUsdt += amount;
+                        L.escrowedBonusesUsdt[referrer][stakeId] = amount - got;
+                        L.pendingBonusesUsdt[referrer] += got;
+                        L.totalPendingBonusesUsdt += got;
                     }
+                    if (got < amount) continue;
                 }
             }
             unchecked {

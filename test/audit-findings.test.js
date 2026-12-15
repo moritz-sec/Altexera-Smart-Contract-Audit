@@ -253,4 +253,70 @@ describe("Audit PoC — independent review findings", function () {
     expect(await usdt.balanceOf(user.address)).to.equal(before + debt);
     expect(await v.pendingPrincipalDebt(user.address)).to.equal(0n);
   });
+
+  it("ALT-05: partial Aave reserve withdrawal defers the shortfall instead of reverting", async function () {
+    const ys = await (await ethers.getContractFactory("MockAavePool")).deploy(usdtAddr);
+    const calendar = await (await ethers.getContractFactory("SlotCalendar")).deploy();
+    const slotBook = await (
+      await ethers.getContractFactory("SlotBook", { libraries: { SlotCalendar: await calendar.getAddress() } })
+    ).deploy();
+    const engine = await (
+      await ethers.getContractFactory("YieldEngine", {
+        libraries: { SlotCalendar: await calendar.getAddress(), SlotBook: await slotBook.getAddress() },
+      })
+    ).deploy();
+    const v = await (
+      await ethers.getContractFactory("AltexeraSecureVault", { libraries: { YieldEngine: await engine.getAddress() } })
+    ).deploy(
+      manager.address,
+      [bot.address],
+      usdtAddr,
+      wbnbAddr,
+      await ys.getAddress(),
+      await priceFeed.getAddress(),
+      relayAddr
+    );
+    const vAddr = await v.getAddress();
+    await usdt.connect(user).approve(vAddr, ethers.MaxUint256);
+    await usdt.connect(bot).approve(vAddr, ethers.MaxUint256);
+    await v.connect(user).joinNetwork(ZERO);
+
+    const monday = nextUtcDay(await latestTs(), 0);
+    await nextTxAt(monday);
+    const amount = ethers.parseUnits("50000", 18);
+    await v.connect(user).fundReserve(ethers.parseUnits("3000", 18), 0);
+    await v.connect(user).deposit(4, amount);
+    await v.connect(bot).reportExternalProfit(ethers.parseUnits("500", 18), 0);
+
+    const floor = (amount * 145n) / 10_000n; // 725 USDT daily floor
+    const pool = await v.protocolRevenuePoolUsdt(); // 375 USDT (75% of the 500 profit)
+    const reserveBefore = await v.reserveFundUsdt(); // 3125 USDT (3000 + 125)
+    const partial = ethers.parseUnits("200", 18);
+
+    // Leave only `partial` USDT in the Aave mock so the reserve withdrawal is filled partially.
+    const ysAddr = await ys.getAddress();
+    const sourceBalance = await usdt.balanceOf(ysAddr);
+    expect(sourceBalance).to.be.gt(partial);
+    await ys.withdraw(usdtAddr, sourceBalance - partial, manager.address);
+
+    const start = Number((await v.userStakes(user.address, 0)).startTime);
+    await nextTxAt(start + DAY);
+    await expect(v.connect(user).accrueYield(user.address)).to.not.be.reverted;
+
+    const funded = pool + partial;
+    const shortfall = floor - funded;
+    expect(funded).to.be.gt(0n);
+    expect(shortfall).to.be.gt(0n);
+    expect(await v.pendingYieldUsdt(user.address)).to.equal(funded);
+    expect(await v.unfundedYieldUsdt(user.address)).to.equal(shortfall);
+    expect(await v.totalUnfundedYieldUsdt()).to.equal(shortfall);
+    expect((await v.userStakes(user.address, 0)).stakeUnfunded).to.equal(shortfall);
+    // Only the actually received part of the reserve is written off the books.
+    expect(await v.reserveFundUsdt()).to.equal(reserveBefore - partial);
+
+    const before = await usdt.balanceOf(user.address);
+    await expect(v.connect(user).processPayouts([user.address])).to.not.be.reverted;
+    expect((await usdt.balanceOf(user.address)) - before).to.equal(funded);
+    expect(await v.pendingYieldUsdt(user.address)).to.equal(0n);
+  });
 });

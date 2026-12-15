@@ -386,15 +386,20 @@ library SlotBook {
         uint256 fromPool = take <= poolBal ? take : poolBal;
         if (isBnb) L.protocolRevenuePoolBnb = poolBal - fromPool;
         else L.protocolRevenuePoolUsdt = poolBal - fromPool;
-        if (take - fromPool != 0) _pullReserve(L, e, take - fromPool, isBnb);
+        uint256 fromReserve = take - fromPool;
+        if (fromReserve != 0) {
+            uint256 got = _pullReserve(L, e, fromReserve, isBnb);
+            if (got < fromReserve) take = fromPool + got;
+        }
     }
 
-    function _pullReserve(Ledger storage L, Env memory e, uint256 amount, bool isBnb) internal {
+    function _pullReserve(Ledger storage L, Env memory e, uint256 amount, bool isBnb) internal returns (uint256 got) {
+        if (amount == 0) return 0;
         address token = isBnb ? e.wbnb : e.usdt;
-        if (isBnb) L.reserveFundBnb -= amount;
-        else L.reserveFundUsdt -= amount;
-        uint256 got = _tryWithdraw(e, token, amount);
-        if (got != amount) revert InsufficientLiquidity();
+        got = _tryWithdraw(e, token, amount);
+        if (got > amount) got = amount;
+        if (isBnb) L.reserveFundBnb -= got;
+        else L.reserveFundUsdt -= got;
     }
 
     function _pushReserve(Env memory e, address token, uint256 amount, bool isBnb, Ledger storage L) internal {
