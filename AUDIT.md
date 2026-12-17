@@ -7,7 +7,7 @@
 | **Network** | BNB Smart Chain (chain id 56) |
 | **Review period** | October 2026 – December 2026 |
 | **Review date** | 16 December 2026 |
-| **Base commit** | `df3d5717126e0a0e43e5c5e3fe173baa0cd03a52` plus the R-1–R-3 settlement fixes in the working tree |
+| **Base commit** | `df3d5717126e0a0e43e5c5e3fe173baa0cd03a52` plus the R-1–R-3 settlement fixes (commit `5009efc`) |
 | **Report ID** | MS-ALT-2026-01 |
 | **Method** | Full manual read of every Solidity file in scope, threat modelling of each privileged role, original test suite re-run, five regression tests for the reviewed edge behaviours (`test/audit-findings.test.js`), six ALT regression tests, three settlement-regression tests for R-1…R-3 (`test/regressions.test.js`) and a script-level ALT-09 deployment check (Section 3.15) |
 | **Tests** | 48 passing — 34 core + 5 PoC + 6 ALT + 3 settlement regressions; ALT-09 is script-level with no unit test |
@@ -270,7 +270,7 @@ The earlier documentation described functions and payout behaviour that did not 
 
 ### 3.15 ALT review — second-pass findings
 
-An external Russian-language review (`Altexera_Smart_Contract_Audit_RU.html`) raised ten items against the same source. They are tracked here as ALT-01…ALT-10 so that nothing from that report disappears from this one. Priorities are those tagged in the external report; ALT-06…ALT-10 carry no explicit priority tag. Statuses reflect the reviewed commit (`01933f7`).
+An external Russian-language review raised ten items against the same source (the report itself is not published in this repository). They are tracked here as ALT-01…ALT-10 so that nothing from that report disappears from this one. Priorities are those tagged in the external report; ALT-06…ALT-10 carry no explicit priority tag. Statuses reflect the reviewed commit (`01933f7`).
 
 | ID | Check | Severity (from HTML) | Status | Commit | Test |
 |---|---|---|---|---|---|
@@ -289,13 +289,13 @@ ALT-08 and ALT-10 deliberately carry no separate code change: they describe the 
 
 ### 3.16 Settlement regressions — R-1…R-3
 
-Three further defects were confirmed in the library settlement paths. They are not part of the external ALT report; R-1 in particular is a new library-level accounting defect adjacent to the rank and solvency concerns in ALT-01 and ALT-02. All three are fixed in this revision and pinned by `test/regressions.test.js` (3 tests). The full suite is 48 passing.
+Three further defects were confirmed in the library settlement paths. They are not part of the external ALT report; R-1 in particular is a new library-level accounting defect adjacent to the rank and solvency concerns in ALT-01 and ALT-02. All three are fixed in this revision (`5009efc`) and pinned by `test/regressions.test.js` (3 tests). The full suite is 48 passing.
 
-| ID | Defect | Severity | Status | Fix | Test |
-|---|---|---|---|---|---|
-| R-1 | A deposit counted into every upline's `structuralTurnover`, but an early exit never took it back. Repeated deposit/exit cycles could inflate rank and referral rates with no lasting principal. | Medium | **Fixed** | `Ledger.stakeTurnoverUsd` records the USD volume once per stake in `_distribute`; `SlotBook._reverseTurnover` subtracts it from each distinct upline's turnover on the early-exit path only (`emergencyWithdraw`). Normal maturity keeps the volume. | `R-1: an early exit reverses the turnover a wash deposit added to the upline` |
-| R-2 | When a referral draw was partially filled, `_vest` reduced the escrow credit but left the already-drawn part without a payable record; `_markPaid` only settles `CREDIT_PENDING`, so the paid amount stayed stuck. | Medium | **Fixed** | `_vest` splits the credit: the escrow remainder stays `CREDIT_ESCROW`, the drawn part becomes a new `CREDIT_PENDING` entry and is settled in the same payout; the cursor holds on that stake until the remainder is paid. | `R-2: a partially vested referral is split and the remainder is paid later` |
-| R-3 | When the liquid buffer was empty and the yield source was paused, the early-exit penalty was capped at the zero cash release, so no penalty reached the protocol. | Medium | **Fixed** | `SlotBook.settleEarlyExit` books the cash part of the penalty and withholds any unpaid part from the principal debt just recorded by `_release`; the user's claim becomes `base - penalty` and the pool receives the full penalty. | `R-3: with an empty buffer the penalty is taken from the deferred principal` |
+| ID | Defect | Severity | Status | Commit | Fix | Test |
+|---|---|---|---|---|---|---|
+| R-1 | A deposit counted into every upline's `structuralTurnover`, but an early exit never took it back. Repeated deposit/exit cycles could inflate rank and referral rates with no lasting principal. | Medium | **Fixed** | `5009efc` | `Ledger.stakeTurnoverUsd` records the USD volume once per stake in `_distribute`; `SlotBook._reverseTurnover` subtracts it from each distinct upline's turnover on the early-exit path only (`emergencyWithdraw`). Normal maturity keeps the volume. | `R-1: an early exit reverses the turnover a wash deposit added to the upline` |
+| R-2 | When a referral draw was partially filled, `_vest` reduced the escrow credit but left the already-drawn part without a payable record; `_markPaid` only settles `CREDIT_PENDING`, so the paid amount stayed stuck. | Medium | **Fixed** | `5009efc` | `_vest` splits the credit: the escrow remainder stays `CREDIT_ESCROW`, the drawn part becomes a new `CREDIT_PENDING` entry and is settled in the same payout; the cursor holds on that stake until the remainder is paid. | `R-2: a partially vested referral is split and the remainder is paid later` |
+| R-3 | When the liquid buffer was empty and the yield source was paused, the early-exit penalty was capped at the zero cash release, so no penalty reached the protocol. | Medium | **Fixed** | `5009efc` | `SlotBook.settleEarlyExit` books the cash part of the penalty and withholds any unpaid part from the principal debt just recorded by `_release`; the user's claim becomes `base - penalty` and the pool receives the full penalty. | `R-3: with an empty buffer the penalty is taken from the deferred principal` |
 
 **R-1** is a new library defect rather than an ALT item. A wash deposit (deposit, early exit, repeat) raised an upline's rank and therefore the referral percentage paid on other users' deposits, while the principal came back each cycle. The reversal lives in the early-exit path only: a stake that matures normally keeps its volume, which is the intended rank contribution. Partial vesting (R-2) can create two credits for the same referrer on one stake, so the reversal subtracts once per distinct referrer.
 

@@ -60,7 +60,7 @@
 | Admin withdrawal | **None** |
 | Review Period | October 2026 – December 2026 |
 | Review date | 16 December 2026 |
-| Base commit | `df3d5717126e0a0e43e5c5e3fe173baa0cd03a52` plus the R-1–R-3 settlement fixes in the working tree |
+| Base commit | `df3d5717126e0a0e43e5c5e3fe173baa0cd03a52` plus the R-1–R-3 settlement fixes (commit `5009efc`) |
 
 ### What was confirmed, and what is out of scope
 
@@ -96,7 +96,7 @@ Outside the check matrix: ✅ **D-01 — deployment check** (fixed at the deploy
 | File | Lines | SHA-256 |
 |---|---|---|
 | `contracts/AltexeraSecureVault.sol` | 494 | `65f2c234c78833fe7ff0db61b8a484fabfd52aba116169c243bcf86ab1a3af28` |
-| `contracts/libraries/YieldEngine.sol` | 617 | `e29e461194b811035e6152a92807de85ead1a8a3e72c927a9352b2539c411793` |
+| `contracts/libraries/YieldEngine.sol` | 618 | `deb56cbce246bc2ad6db9fc36e49033fa0fb20cb74e241f7a318a27a80d83329` |
 | `contracts/libraries/SlotBook.sol` | 709 | `932a7fa67ad2cd8c314003a83e69642c38bfbe580f037decb94a4c9fe88d8777` |
 | `contracts/libraries/SlotCalendar.sol` | 51 | `fc64c8efc0089b08085cf94571baec58fcb62bf690e02f9af2ddb2989d530911` |
 | `contracts/libraries/VaultTypes.sol` | 126 | `4f28c8d80dfee251e3834a4362dfcbb754b754e6c37d9336e3bd8075346e0336` |

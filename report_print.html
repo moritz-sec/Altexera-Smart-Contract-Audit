@@ -806,7 +806,7 @@
           <tr><td class="fid">NETWORK</td><td>BNB Smart Chain (BSC) · EVM target Paris</td></tr>
           <tr><td class="fid">COMPILER</td><td>Solidity 0.8.24 · Hardhat</td></tr>
           <tr><td class="fid">BASE COMMIT</td><td class="mono" style="font-size:8.5px">df3d5717126e0a0e43e5c5e3fe173baa0cd03a52</td></tr>
-          <tr><td class="fid">SOURCE STATE</td><td>Base commit + R-1…R-3 settlement fixes in the working tree</td></tr>
+          <tr><td class="fid">SOURCE STATE</td><td>Base commit + R-1…R-3 settlement fixes (commit 5009efc)</td></tr>
           <tr><td class="fid">ARTIFACTS</td><td>AltexeraSecureVault, MockERC20 (USDT), MockAavePool, MockPriceFeed</td></tr>
           <tr><td class="fid">SUITE</td><td>48 tests · 34 core invariants · 5 adversarial PoC findings · 6 ALT + 3 settlement regressions</td></tr>
         </table>
@@ -1257,7 +1257,7 @@ claimPendingPrincipal();</div>
       <h2 class="title">The output, <em>not a promise.</em></h2>
       <p class="lede">
         The screenshot below is the actual Hardhat run of the suite described in this report. The project
-        compiles two Solidity files and executes 48 tests - 34 core invariants, 5 audit PoC cases, 6 ALT regressions and 3 settlement regressions.
+        compiles the Solidity contracts and executes 48 tests - 34 core invariants, 5 audit PoC cases, 6 ALT regressions and 3 settlement regressions.
       </p>
 
 <div style="margin-top:16px">
@@ -1373,7 +1373,7 @@ npx hardhat test</div>
         </div>
         <div class="card">
           <h4>Runtime 6s</h4>
-          <p>The full 48-test suite completes in about eleven seconds, including the five adversarial PoC cases, the six ALT regressions and the three settlement regressions.</p>
+          <p>The full 48-test suite completes in about six seconds, including the five adversarial PoC cases, the six ALT regressions and the three settlement regressions.</p>
         </div>
       </div>
       <div class="fill"></div>

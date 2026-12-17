@@ -484,7 +484,8 @@ library YieldEngine {
         }
     }
 
-    function _paidReferral(Ledger storage L, uint32 stakeId) internal view returns (uint256 paid) {        Credit[] storage credits = L.credits[stakeId];
+    function _paidReferral(Ledger storage L, uint32 stakeId) internal view returns (uint256 paid) {
+        Credit[] storage credits = L.credits[stakeId];
         uint256 n = credits.length;
         for (uint256 i; i < n; ++i) {
             if (credits[i].status == CREDIT_PAID) paid += credits[i].amount;
