@@ -194,22 +194,11 @@ library YieldEngine {
         uint256 base = isBnb ? uint256(s.amount) - s.principalPaid : uint256(s.amount);
         s.active = false;
         SlotBook.forget(L, s, isBnb);
-
-        uint256 floorPenalty = Math.mulDiv(base, EMERGENCY_PENALTY_BPS, BPS);
-        uint256 penalty = paidReferral > floorPenalty ? paidReferral : floorPenalty;
-        if (penalty > base) penalty = base;
-
-        // Partial-safe release: whatever liquidity exists is returned now, the rest is principal debt.
-        uint256 released = base != 0 ? SlotBook.release(L, e, msg.sender, base, isBnb) : 0;
-        uint256 penaltyBooked = penalty <= released ? penalty : released;
-        if (penaltyBooked != 0) {
-            if (isBnb) L.protocolRevenuePoolBnb += penaltyBooked;
-            else L.protocolRevenuePoolUsdt += penaltyBooked;
-        }
-        uint256 refund = released - penaltyBooked;
-        if (refund != 0) SlotBook.send(e, msg.sender, refund, isBnb);
+        // A deposit that never reaches maturity must not leave its volume in the upline's rank.
+        SlotBook.reverseTurnover(L, s.bonusId);
+        (uint256 refund, uint256 penaltyBooked) =
+            SlotBook.settleEarlyExit(L, e, msg.sender, base, paidReferral, isBnb);
         emit EmergencyWithdraw(msg.sender, index, refund, penaltyBooked, isBnb);
-        SlotBook.payout(L, e, msg.sender, isBnb, true);
     }
 
     function claimPendingPrincipal(Ledger storage L, Env memory e) public {
@@ -393,6 +382,8 @@ library YieldEngine {
         address[30] memory trail;
         uint8 depth;
         uint256 usdAmount = isBnb ? _bnbToUsdt(e, amount) : amount;
+        // Recorded once per stake so an early exit can take the same USD amount back out of every upline.
+        L.stakeTurnoverUsd[uint32(stakeId)] = usdAmount;
         for (uint8 level = 1; level <= MAX_LEVELS && current != address(0); ++level) {
             if (current == user || L.isWhitelistedBot[current]) break;
             bool seen;
@@ -432,8 +423,16 @@ library YieldEngine {
                     uint256 amount = credit.amount;
                     uint256 got = SlotBook.draw(L, e, amount, info.isBnb, true);
                     if (got == 0) continue;
-                    if (got == amount) credit.status = CREDIT_PENDING;
-                    else credit.amount = uint128(amount - got);
+                    bool isPartial = got < amount;
+                    if (isPartial) {
+                        // Split the credit: the unpaid remainder stays in escrow and the paid part
+                        // becomes its own PENDING credit so `_markPaid` can settle it in this payout.
+                        credit.amount = uint128(amount - got);
+                        credits.push(Credit(referrer, uint128(got), CREDIT_PENDING));
+                        cLen = credits.length;
+                    } else {
+                        credit.status = CREDIT_PENDING;
+                    }
                     if (info.isBnb) {
                         L.escrowedBonusesBnb[referrer][stakeId] = amount - got;
                         L.pendingBonusesBnb[referrer] += got;
@@ -443,7 +442,11 @@ library YieldEngine {
                         L.pendingBonusesUsdt[referrer] += got;
                         L.totalPendingBonusesUsdt += got;
                     }
-                    if (got < amount) continue;
+                    if (isPartial) {
+                        // Do not move the cursor past a stake with an escrow remainder.
+                        L.lastVestedIndex[referrer] = i;
+                        return;
+                    }
                 }
             }
             unchecked {

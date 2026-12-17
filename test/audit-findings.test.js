@@ -46,7 +46,7 @@ function encodeRoute(relayAddr, tokenIn, tokenOut, amountIn, amountOut, vaultAdd
   );
 }
 
-describe("Audit PoC — independent review findings", function () {
+describe("Audit PoC — regression findings", function () {
   let vault, usdt, yieldSource, priceFeed;
   let manager, bot, user, referrer, referrer2;
   let vaultAddr, usdtAddr, wbnbAddr, relayAddr;

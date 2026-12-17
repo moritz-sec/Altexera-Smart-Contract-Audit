@@ -20,6 +20,7 @@ library SlotBook {
     uint256 private constant MIN_PAYOUT = 5e18;
     uint256 private constant PRICE_STALENESS = 1 hours;
     uint256 private constant SCALE = 1e18;
+    uint256 private constant EMERGENCY_PENALTY_BPS = 200;
     uint256 private constant MAX_SLOTS = 40;
     /// @notice Stake entries visited by one accrual or unfunded-yield scan. The cursor resumes next call.
     uint256 private constant MAX_STAKES_PER_CALL = 8;
@@ -59,6 +60,65 @@ library SlotBook {
     function send(Env memory e, address to, uint256 amount, bool isBnb) public { _send(e, to, amount, isBnb); }
     function claimDebt(Ledger storage L, Env memory e, address user, bool isBnb, uint256 debt) public { _claimDebt(L, e, user, isBnb, debt); }
     function releaseReservedExtra(Ledger storage L, uint256 day) public { _releaseReservedExtra(L, day); }
+    function reverseTurnover(Ledger storage L, uint32 stakeId) public { _reverseTurnover(L, stakeId); }
+    function settleEarlyExit(Ledger storage L, Env memory e, address user, uint256 base, uint256 paidReferral, bool isBnb)
+        public
+        returns (uint256 refund, uint256 penaltyBooked)
+    {
+        uint256 floorPenalty = Math.mulDiv(base, EMERGENCY_PENALTY_BPS, BPS);
+        uint256 penalty = paidReferral > floorPenalty ? paidReferral : floorPenalty;
+        if (penalty > base) penalty = base;
+        uint256 released = _release(L, e, user, base, isBnb);
+        uint256 cashPenalty = penalty <= released ? penalty : released;
+        refund = released - cashPenalty;
+        penaltyBooked = cashPenalty;
+        uint256 penaltyUnpaid = penalty - cashPenalty;
+        if (penaltyUnpaid != 0) {
+            uint256 debtReduction = penaltyUnpaid < base - released ? penaltyUnpaid : base - released;
+            if (debtReduction != 0) {
+                if (isBnb) {
+                    L.pendingPrincipalDebtBnb[user] -= debtReduction;
+                    L.totalPendingPrincipalDebtBnb -= debtReduction;
+                    L.protocolRevenuePoolBnb += debtReduction;
+                } else {
+                    L.pendingPrincipalDebt[user] -= debtReduction;
+                    L.totalPendingPrincipalDebt -= debtReduction;
+                    L.protocolRevenuePoolUsdt += debtReduction;
+                }
+                penaltyBooked += debtReduction;
+            }
+        }
+        if (cashPenalty != 0) {
+            if (isBnb) L.protocolRevenuePoolBnb += cashPenalty;
+            else L.protocolRevenuePoolUsdt += cashPenalty;
+        }
+        if (refund != 0) _send(e, user, refund, isBnb);
+        _payout(L, e, user, isBnb, true);
+    }
+
+    /// @dev Removes the one-off USD volume that an early-exited stake added to each upline's turnover.
+    ///      The stake's credits are the authoritative upline list: `_revoke` keeps them, and a partial
+    ///      vest can split one credit into two, so each referrer is reversed exactly once.
+    function _reverseTurnover(Ledger storage L, uint32 stakeId) internal {
+        uint256 volume = L.stakeTurnoverUsd[stakeId];
+        if (volume == 0) return;
+        L.stakeTurnoverUsd[stakeId] = 0;
+        Credit[] storage credits = L.credits[stakeId];
+        uint256 n = credits.length;
+        for (uint256 i; i < n; ++i) {
+            address referrer = credits[i].referrer;
+            bool seen;
+            for (uint256 j; j < i; ++j) {
+                if (credits[j].referrer == referrer) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (seen) continue;
+            uint256 current = L.structuralTurnover[referrer];
+            L.structuralTurnover[referrer] = current > volume ? current - volume : 0;
+        }
+    }
 
     function _accrue(Ledger storage L, Env memory e, address user) internal {
         _cover(L, e, user, false);
