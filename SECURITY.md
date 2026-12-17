@@ -40,6 +40,8 @@ The pool is filled only by what bots report as profit. The contract cannot verif
 
 Referral credits wait 7 days before they can be paid. An exit within those 7 days cancels them and costs only 2%.
 
+**Liquidity caveat.** If the liquid buffer is empty and the yield source cannot release cash, the penalty is not skipped. It is withheld from the deferred principal: `pendingPrincipalDebt` is reduced by the unpaid penalty and the protocol pool is credited the same amount, so the total you can claim is still principal minus penalty. If liquidity never returns, the deferred part remains unpaid regardless of the penalty.
+
 ## If Chainlink is stale
 
 BNB deposits revert when the BNB/USD feed is older than one hour. BNB principal slices are still paid. USDT is unaffected.

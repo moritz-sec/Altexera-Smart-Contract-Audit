@@ -105,6 +105,8 @@ struct Ledger {
     mapping(address => bool) forceBnbPayout;
     mapping(address => bool) hasDeposited;
     mapping(address => uint256) structuralTurnover;
+    /// @notice USD value counted into each upline's turnover for one stake, so an early exit can reverse it.
+    mapping(uint32 => uint256) stakeTurnoverUsd;
     uint256 nextBonusStakeId;
     mapping(uint256 => EscrowInfo) escrowInfo;
     mapping(uint256 => Credit[]) credits;

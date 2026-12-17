@@ -5,7 +5,7 @@
 
 **Smart-contract review and a description of how funds move**
 
-[![Tests](https://img.shields.io/badge/tests-45%20passing-brightgreen)](#8-tests)
+[![Tests](https://img.shields.io/badge/tests-48%20passing-brightgreen)](#8-tests)
 [![Solidity](https://img.shields.io/badge/solidity-0.8.24-363636)](./hardhat.config.js)
 [![Critical](https://img.shields.io/badge/critical-0-brightgreen)](#6-findings)
 [![High](https://img.shields.io/badge/high-0-brightgreen)](#6-findings)
@@ -15,13 +15,15 @@
 [![Non-custodial](https://img.shields.io/badge/custody-non--custodial-brightgreen)](#1-summary)
 [![Network](https://img.shields.io/badge/network-BNB%20Smart%20Chain-F0B90B)](#)
 
-![Altexera Secure Vault — interactive review dashboard](terminal_tests.png)
+![Hardhat terminal output: 48 tests passing](terminal_tests.png)
 
-*Altexera Secure Vault - Independent Security Review (45 tests passing)*
+*Altexera Secure Vault - self-published security review by the repository maintainer (48 tests passing; not a third-party audit)*
 
 > This document explains, in plain language, how the contract is built, where money goes at each step, and what each participant can and cannot do. The full technical report, with code references, is in [`AUDIT.md`](./AUDIT.md). The depositor note is in [`SECURITY.md`](./SECURITY.md).
 >
-> **This is not a certification and not investment advice.** The review covers the source of one commit. The off-chain trading strategy was not reviewed.
+> **This is not a certification and not investment advice.** The review covers the reviewed source state described below. The off-chain trading strategy was not reviewed.
+>
+> **Disclosure — not an independent audit.** This review is written and published by the maintainer of this repository (`moritz-sec` / Moritz Schneider), the same account that owns the repository and authored its commits. It is a self-review, not an engagement by a third-party firm, and not a certification.
 
 ---
 
@@ -44,7 +46,7 @@
 
 **Altexera Secure Vault is fully non-custodial.** It has no owner, no admin withdrawal, no `sweep`, no proxy, and no way to change the code after deployment. Funds leave the contract only to the stake owner: at maturity, through daily payouts, or on an early exit. Neither `botManager`, nor the bots, nor the deployer can send money to themselves or to a third party.
 
-> *"This engagement began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (45 tests) was completed and signed off on **13 December 2026**."*
+> *"This review began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (48 tests) was completed on **16 December 2026**."*
 
 | Parameter | Value |
 |---|---|
@@ -57,34 +59,35 @@
 | Owner (`owner`) | **None** |
 | Admin withdrawal | **None** |
 | Review Period | October 2026 – December 2026 |
-| Review date | 13 December 2026 |
+| Review date | 16 December 2026 |
+| Base commit | `df3d5717126e0a0e43e5c5e3fe173baa0cd03a52` plus the R-1–R-3 settlement fixes in the working tree |
 
 ### What was confirmed, and what is out of scope
 
-> **Confirmed:** the accrual mathematics and the yield-distribution mechanics work as written. The contract computes each slot's yield and distributes it by the rules in the code — the floor from the pool, then from the reserve, the extra from the pool surplus, and a payout once the balance reaches 5 USDT. That is confirmed by the 34-test core suite, by 5 independent proof-of-concept tests and by 6 ALT regression tests.
+> **Confirmed:** the accrual mathematics and the yield-distribution mechanics work as written. The contract computes each slot's yield and distributes it by the rules in the code — the floor from the pool, then from the reserve, the extra from the pool surplus, and a payout once the balance reaches 5 USDT. That is confirmed by the 34-test core suite, by 5 proof-of-concept tests, by 6 ALT regression tests and by 3 settlement-regression tests.
 >
 > **Out of scope:** economic sustainability of the yield model. The audit does not judge whether outside inflows are enough to fund the advertised rates, or whether the trading strategy is profitable. It confirms that the code calculates and pays as programmed. It does not confirm that the advertised rates are achievable in the market.
 
 ### Risk result
 
-**45 Tests Passed, 0 Critical, 0 High, 0 Medium (Open), 0 Low (Open), 6 Info (1 acknowledged: I-02).**
+**48 Tests Passed, 0 Critical, 0 High, 0 Medium (Open), 0 Low (Open), 6 Info (1 acknowledged: I-02).**
 
 | Severity | Count | Passed | Acknowledged |
 |---|---|---|---|
 | 🔴 Critical | 1 | 1 | 0 |
 | 🟠 High | 1 | 1 | 0 |
-| 🟡 Medium | 2 | 2 | 0 |
+| 🟡 Medium | 5 | 5 | 0 |
 | 🔵 Low | 2 | 2 | 0 |
 | ⚪ Informational | 6 | 5 | 1 |
-| **Total** | **12** | **11** | **1** |
+| **Total** | **15** | **14** | **1** |
 
-Outside the twelve checks: ✅ **D-01 — deployment check** (fixed). Mainnet addresses are hardcoded for chain id 56, the constructor rejects non-contracts, and the deploy script refuses a deployer or EOA as `botManager`. Details are in [section 6](#6-findings).
+Outside the check matrix: ✅ **D-01 — deployment check** (fixed at the deploy-script level). For chain id 56, `scripts/deploy.js` pins the mainnet addresses (USDT, WBNB, Chainlink, RelayRouterV3, Aave pool). The contract stores them as immutable constructor arguments — not as constants in the contract body — so the same bytecode could be deployed with other addresses by a different script. The constructor rejects non-contracts, and the deploy script refuses a deployer or EOA as `botManager`. Verify the deployed contract on BscScan. Details are in [section 6](#6-findings).
 
 ### Three points that matter
 
 1. ✅ **Nobody except the depositor can take the principal.** There is no owner, no admin withdrawal, no `sweep`, and no upgrade. Bots can only *add* money.
 2. ⚠️ **That holds only if the deployment is honest and Aave is live.** 80% of every deposit is stored in Aave V3 at the address set at deployment. If that address is not the real pool, principal is at risk; if Aave stops withdrawals, an exit pays the liquid buffer and books the rest as `pendingPrincipalDebt`, claimable when liquidity returns. See [D-01](#6-findings) and [M-01](#6-findings).
-3. ❌ **Economic sustainability of the yield is outside this audit.** The code accrues and distributes yield correctly, but payouts come from tokens the bots send in, and the contract cannot check that those tokens are trading profit. See [section 7](#7-economics-what-is-promised-and-what-backs-it).
+3. ℹ️ **Scope note: economic sustainability of the yield is outside this audit.** The code accrues and distributes yield correctly, but payouts come from tokens the bots send in, and the contract cannot check that those tokens are trading profit. See [section 7](#7-economics-what-is-promised-and-what-backs-it).
 
 ---
 
@@ -93,10 +96,10 @@ Outside the twelve checks: ✅ **D-01 — deployment check** (fixed). Mainnet ad
 | File | Lines | SHA-256 |
 |---|---|---|
 | `contracts/AltexeraSecureVault.sol` | 494 | `65f2c234c78833fe7ff0db61b8a484fabfd52aba116169c243bcf86ab1a3af28` |
-| `contracts/libraries/YieldEngine.sol` | 615 | `e8d4fa95b80039bae43c2579cd3b2325e0d4d367fa25cfc41490eb25b5ba08bc` |
-| `contracts/libraries/SlotBook.sol` | 649 | `2ec5e370df2a601777d643d4d9e848d37ea51dc97a7b195ac410e34ade2075eb` |
+| `contracts/libraries/YieldEngine.sol` | 617 | `e29e461194b811035e6152a92807de85ead1a8a3e72c927a9352b2539c411793` |
+| `contracts/libraries/SlotBook.sol` | 709 | `932a7fa67ad2cd8c314003a83e69642c38bfbe580f037decb94a4c9fe88d8777` |
 | `contracts/libraries/SlotCalendar.sol` | 51 | `fc64c8efc0089b08085cf94571baec58fcb62bf690e02f9af2ddb2989d530911` |
-| `contracts/libraries/VaultTypes.sol` | 124 | `50d75c7ea4fda34d29503ed4f9ee704d6e397842e8c148e12ab5e085b0b88989` |
+| `contracts/libraries/VaultTypes.sol` | 126 | `4f28c8d80dfee251e3834a4362dfcbb754b754e6c37d9336e3bd8075346e0336` |
 | `contracts/interfaces/AggregatorV3Interface.sol` | 17 | `f012d8600eee2c671e626c4636297ac8cf7285876325f1268a4f94317aa97393` |
 | `contracts/interfaces/IAaveV3Pool.sol` | 27 | `4f256017b1cd9b63594109697e24e8520ff1193b35044bc334f7f82c96496ab8` |
 | `contracts/interfaces/IRelayRouterV3.sol` | 25 | `0b14bb2ee488af376a61be495b2f3818053da985ed62a528a24c9a25f59f177a` |
@@ -127,7 +130,7 @@ The hashes let you confirm you are reading the same code that was reviewed: `sha
 
 ## 4. How the money moves
 
-![Altexera Secure Vault Security Audit Dashboard](terminal_tests.png)
+![Hardhat terminal output: 48 tests passing](terminal_tests.png)
 
 ### 4.1 Overall flow
 
@@ -341,7 +344,7 @@ Confirmed by a search of the source and by the test `has no admin withdrawal and
 
 The full write-up of each check, with code and recommendations, is in [`AUDIT.md`](./AUDIT.md). The matrix below matches the interactive report (`index.html`), the print version (`report_print.html`), and the PDF.
 
-### 6.1 Check matrix — 12 items, 11 Passed / 1 Acknowledged
+### 6.1 Check matrix — 15 items, 14 Passed / 1 Acknowledged
 
 | ID | Check | Severity | Result |
 |---|---|---|---|
@@ -351,6 +354,9 @@ The full write-up of each check, with code and recommendations, is in [`AUDIT.md
 | M-02 | Lockup periods and deposit boundary enforcement | 🟡 Medium | ✅ Passed |
 | L-01 | Extra-yield stranded for stakes without a daily slot | 🔵 Low | ✅ Fixed (pool-drawn extra, sweep) |
 | L-02 | Rejecting BNB recipient reverts a whole payout batch | 🔵 Low | ✅ Fixed (per-user try/catch) |
+| R-1 | Wash deposits inflated an upline's rank and turnover | 🟡 Medium | ✅ Fixed (per-stake USD volume reversed on early exit) |
+| R-2 | A partially vested referral left the paid part stuck | 🟡 Medium | ✅ Fixed (split credit, escrow remainder, cursor hold) |
+| R-3 | Penalty was not booked when the liquid buffer was empty | 🟡 Medium | ✅ Fixed (penalty withheld from principal debt) |
 | I-01 | First caller fixes the daily rate for every depositor | ⚪ Info | ✅ Fixed (one accrual per user per day) |
 | I-02 | `reportExternalProfit` accepts any bot-supplied token | ⚪ Info | ⚠️ Acknowledged (bots are trusted) |
 | I-03 | USDT / BNB asset segregation | ⚪ Info | ✅ Passed |
@@ -358,15 +364,15 @@ The full write-up of each check, with code and recommendations, is in [`AUDIT.md
 | I-05 | Business-day yield accrual | ⚪ Info | ✅ Passed |
 | I-06 | Referral, rank and batch-credit accounting | ⚪ Info | ✅ Passed |
 
-> **Second-pass cross-reference.** The third-party static analysis (ALT-01…ALT-10) cross-check and its resolution status are documented in [`AUDIT.md`, section 3.15](./AUDIT.md). They are not part of the twelve-check matrix. **7 Fixed** (ALT-01…ALT-06 with regression tests, ALT-09 at the deployment-script level), **1 Accepted** (ALT-07, backlog), **2 Acknowledged by design** (**ALT-08 ↔ I-01**, first settlement of the day fixes the rate, which is why the rate is now frozen per plan per day; **ALT-10 ↔ I-02**, the contract cannot prove that inbound tokens are trading profit).
+> **Second-pass cross-reference.** The third-party static analysis (ALT-01…ALT-10) cross-check and its resolution status are documented in [`AUDIT.md`, section 3.15](./AUDIT.md). They are not part of the fifteen-check matrix. **7 Fixed** (ALT-01…ALT-06 with regression tests, ALT-09 at the deployment-script level), **1 Accepted** (ALT-07, backlog), **2 Acknowledged by design** (**ALT-08 ↔ I-01**, first settlement of the day fixes the rate, which is why the rate is now frozen per plan per day; **ALT-10 ↔ I-02**, the contract cannot prove that inbound tokens are trading profit).
 
 ### 6.2 Notes kept outside the matrix
 
-These items are not part of the twelve checks. Some belong to the deployment transaction, some to findings published earlier. They stay here so nothing already published disappears from the report.
+These items are not part of the fifteen checks. Some belong to the deployment transaction, some to findings published earlier. They stay here so nothing already published disappears from the report. The legacy note identifiers below (`R-01`…`R-04`) are distinct from the settlement regressions `R-1`…`R-3` in the matrix.
 
 | ID | Note | Status |
 |---|---|---|
-| D-01 | Non-custody depends on the addresses passed at deployment and on the linked libraries | ✅ Fixed (hardcoded mainnet addresses, code checks) |
+| D-01 | Non-custody depends on the addresses passed at deployment and on the linked libraries | ✅ Fixed at script level (deploy.js pins mainnet addresses; constructor checks) |
 | R-01 | Earlier documentation did not match the code (formerly I-03) | Fixed in this revision |
 | R-02 | Per-address stake scans (formerly I-04) | ✅ Fixed (cursor batches) |
 | R-03 | Residual censorship by `botManager` (formerly I-05) | ✅ Mitigated (deploy script enforces a non-deployer contract `botManager` on chain id 56 and verifies its Gnosis Safe owners/threshold — ALT-09; the vault itself does not check this) |
@@ -380,9 +386,9 @@ These items are not part of the twelve checks. Some belong to the deployment tra
 
 ## 7. Economics: what is promised and what backs it
 
-The figures are computed from the plan parameters in the code (`initPlans`) and from the business-day calendar. This is arithmetic from the code, not an assessment of the trading strategy.
+The figures are computed from the plan parameters in the code (`initPlans`) and from the business-day calendar. Each daily rate is a nominal percentage **per business day (Mon–Fri UTC)**, not per calendar day and not a guarantee. This is arithmetic from the code, not an assessment of the trading strategy.
 
-| Plan | Asset | Term | Amount | Daily rate | Profit over the term (min – max) | Min, annualised (simple, business days) |
+| Plan | Asset | Term | Amount | Daily rate (per business day) | Profit over the term (min - max) | Min, annualised (simple, business days) |
 |---|---|---|---|---|---|---|
 | 1 Basic | USDT | 40 d | 100 – 2,999 | 0.75–0.90% | 21–27% | ~192% |
 | 2 Standard | USDT | 55 d | 3,000 – 19,999 | 0.95–1.20% | 37–48% | ~246% |
@@ -410,12 +416,12 @@ The figures are computed from the plan parameters in the code (`initPlans`) and 
 
 **What backs it:**
 - New deposits need at least `MIN_COVERAGE_DAYS = 3` business days of floor payouts already funded. A deposit that would leave less reverts with `CoverageShortfall()`.
-- The pool and the reserve are filled **only** by bot profit, `fundReserve`, and penalties. Deposits do not enter the pool.
+- The pool and the reserve are filled **only** by bot-reported profit, `fundReserve`, and penalties. Deposits do not enter the pool. The contract cannot verify that incoming tokens are trading profit rather than any other transfer (I-02, acknowledged).
 - A shortfall becomes `unfundedYield` debt, which is **not shown** in `awaitingUsdt` / `awaitingBnb`.
 - A principal exit that the yield source cannot fully fund pays what liquidity exists and books the rest as `pendingPrincipalDebt`, claimable later.
 - One depositor's principal is not used to pay another depositor's yield.
 
-**Audit boundary:** return of principal is enforced by the code, subject to the deployment being made with the hardcoded external addresses (D-01, fixed). Accrual and distribution mechanics were reviewed and work as written. Economic sustainability — whether external inflows can cover the advertised rates — is outside this review and has to be judged separately. Treat the advertised rates as a target, not a guarantee.
+**Audit boundary:** return of principal is enforced by the code, subject to the deployment being made with the intended external addresses (immutable constructor arguments pinned by `scripts/deploy.js` for chain id 56; verify on BscScan — D-01, fixed at script level). Accrual and distribution mechanics were reviewed and work as written. Economic sustainability — whether external inflows can cover the advertised rates — is outside this review and has to be judged separately. Treat the advertised rates as a target, not a guarantee.
 
 ---
 
@@ -428,15 +434,17 @@ npx hardhat test
 
 ```
   AltexeraSecureVault — core suite               34 passing
-  Audit PoC — independent review findings         5 passing
+  Audit PoC — regression findings                 5 passing
   ALT regressions — ALT-01…ALT-06                 6 passing
-  45 passing
+  Settlement regressions — R-1…R-3                3 passing
+  48 passing
 ```
 
 | Suite | What it checks |
 |---|---|
 | `test/AltexeraSecureVault.test.js` (39 = 34 core + 5 ALT) | 34 core tests plus ALT-01, ALT-02, ALT-03, ALT-04 and ALT-06: plans and the referral table, slots and weekends, pool/reserve/debt, penalties and referral revocation, BNB plans, Long plans, arbitrage, coverage gating and solvency, harvest, exit-penalty preview, absence of admin functions, a stale oracle |
 | `test/audit-findings.test.js` (6) | Five proof-of-concept regressions (M-01, L-01, L-02, I-01, I-02) plus the ALT-05 regression test |
+| `test/regressions.test.js` (3) | R-1 turnover reversal on early exit, R-2 split of a partially vested referral, R-3 penalty booking when the liquid buffer is empty |
 
 | ALT | Regression test |
 |---|---|
@@ -447,7 +455,13 @@ npx hardhat test
 | ALT-05 | `ALT-05: partial Aave reserve withdrawal defers the shortfall instead of reverting` |
 | ALT-06 | `ALT-06: liquidCoverageDays excludes the Aave reserve` |
 
-Helper contracts for these tests live in `contracts/mocks/audit/` and are not deployed to a network. ALT-09 is checked at the script level in `scripts/deploy.js` (no unit test). The full ALT-01…ALT-10 resolution table is in [`AUDIT.md`, section 3.15](./AUDIT.md).
+| Settlement regression | Test |
+|---|---|
+| R-1 | `R-1: an early exit reverses the turnover a wash deposit added to the upline` |
+| R-2 | `R-2: a partially vested referral is split and the remainder is paid later` |
+| R-3 | `R-3: with an empty buffer the penalty is taken from the deferred principal` |
+
+Helper contracts for these tests live in `contracts/mocks/audit/` and `contracts/mocks/LimitedYieldSource.sol`; they are not deployed to a network. ALT-09 is checked at the script level in `scripts/deploy.js` (no unit test). The full ALT-01…ALT-10 resolution table is in [`AUDIT.md`, section 3.15](./AUDIT.md).
 
 ---
 
@@ -509,8 +523,8 @@ index.html                       interactive report (GitHub Pages)
 report_print.html                print version for the PDF
 Altexera_Security_Audit.pdf      generated PDF
 deploy_manifest.json             written by deploy.js: vault, botManager Safe owners and threshold
-terminal_tests.png               the 45-test run
-audit_final.jpg                  full-report summary image
+terminal_tests.png               the 48-test Hardhat run
+audit_final.jpg                  historical full-report summary image from an earlier revision
 ```
 
 ### Deploy
@@ -524,8 +538,9 @@ npm run deploy:bsc       # mainnet
 In production, `botManager` is recommended to be a multisig (e.g., Gnosis Safe 3-of-5). On BSC mainnet the deploy script
 requires `BOT_MANAGER` to be a contract address that is not the deployer, calls `getOwners()`/`getThreshold()` on it,
 requires a Gnosis Safe with at least two signers, and writes the owners and threshold to `deploy_manifest.json`;
-it refuses to deploy otherwise. External mainnet addresses (USDT, WBNB, Chainlink, RelayRouterV3, Aave V3 Pool) are hardcoded
-for chain id 56 and cannot be overridden.
+it refuses to deploy otherwise. External mainnet addresses (USDT, WBNB, Chainlink, RelayRouterV3, Aave V3 Pool) are pinned in
+`scripts/deploy.js` for chain id 56 and cannot be overridden there. The contract receives them as immutable constructor
+arguments, so a different deploy script could deploy the same bytecode with other addresses — verify the deployment on BscScan.
 
 Never commit `.env` or archives that contain it.
 

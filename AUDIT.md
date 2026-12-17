@@ -6,23 +6,26 @@
 | **Compiler** | Solidity 0.8.24, optimizer 200 runs, `viaIR` |
 | **Network** | BNB Smart Chain (chain id 56) |
 | **Review period** | October 2026 – December 2026 |
-| **Review date** | 13 December 2026 |
+| **Review date** | 16 December 2026 |
+| **Base commit** | `df3d5717126e0a0e43e5c5e3fe173baa0cd03a52` plus the R-1–R-3 settlement fixes in the working tree |
 | **Report ID** | MS-ALT-2026-01 |
-| **Method** | Full manual read of every Solidity file in scope, threat modelling of each privileged role, original test suite re-run, five regression tests for the reviewed edge behaviours (`test/audit-findings.test.js`), six ALT regression tests and a script-level ALT-09 deployment check (Section 3.15) |
-| **Tests** | 45 passing — 34 core + 5 PoC + 6 ALT regression tests; ALT-09 is script-level with no unit test |
-| **Prepared by** | Independent security review at the request of the project team |
+| **Method** | Full manual read of every Solidity file in scope, threat modelling of each privileged role, original test suite re-run, five regression tests for the reviewed edge behaviours (`test/audit-findings.test.js`), six ALT regression tests, three settlement-regression tests for R-1…R-3 (`test/regressions.test.js`) and a script-level ALT-09 deployment check (Section 3.15) |
+| **Tests** | 48 passing — 34 core + 5 PoC + 6 ALT + 3 settlement regressions; ALT-09 is script-level with no unit test |
+| **Prepared by** | Self-published by the repository maintainer (`moritz-sec` / Moritz Schneider); not an independent third-party audit |
 
-> **This is not a certification.** It is a source-code review of one commit. It says nothing about the off-chain trading strategy, about who operates the bots, or about whether the deployed bytecode matches this source. It is not investment advice.
+> **This is not a certification.** It is a source-code review of one revision. It says nothing about the off-chain trading strategy, about who operates the bots, or about whether the deployed bytecode matches this source. It is not investment advice.
+>
+> **Disclosure — not an independent audit.** This review is written and published by the maintainer of this repository (`moritz-sec` / Moritz Schneider), the same account that owns the repository and authored its commits. It is a self-review, not a third-party firm report.
 
 ---
 
 ## 1. Summary
 
-> *"This engagement began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (45 tests) was completed and signed off on **13 December 2026**."*
+> *"This review began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (48 tests) was completed on **16 December 2026**."*
 
 The core question for depositors is **"can anyone other than me move my principal?"** In this source the answer is **no**, provided the contract is deployed with the genuine external addresses (see D-01). There is no owner, no proxy, no sweep, and no admin withdrawal. The `botManager` and the bots cannot send vault funds to themselves or to a third party.
 
-Twelve checks were run against the reviewed commit. Eleven passed or were fixed in this revision; one informational assumption (I-02) is acknowledged and documented in Section 3. A separate second-pass review against an external static report raised ten further items (ALT-01…ALT-10, Section 3.15): seven are fixed (six with regression tests and ALT-09 at the deployment-script level), two are acknowledged by design as duplicates of I-01 and I-02, and one (ALT-07) is accepted into the backlog.
+Fifteen checks were run against the reviewed commit. Fourteen passed or were fixed in this revision; one informational assumption (I-02) is acknowledged and documented in Section 3. A separate second-pass review against an external static report raised ten further items (ALT-01…ALT-10, Section 3.15): seven are fixed (six with regression tests and ALT-09 at the deployment-script level), two are acknowledged by design as duplicates of I-01 and I-02, and one (ALT-07) is accepted into the backlog.
 
 **Yield is a separate matter from principal.** The accrual mathematics and the settlement mechanics are verified and functional: the contract computes each slot's rate, applies the plan floor, tops it up from the pool surplus, falls back to the reserve, records any shortfall as `unfundedYield`, and pays out once the balance clears the 5 USDT threshold. That logic does what the code says it does. What it **cannot** do is make the advertised daily rates economically sustainable — every unit of yield and every referral bonus must come from tokens a bot sends in as "profit", and the contract cannot tell trading profit from any other money (I-02). Economic viability of the yield model is outside the scope of this review; Section 5 sets out the size of the obligations the model creates.
 
@@ -30,20 +33,21 @@ Twelve checks were run against the reviewed commit. Eleven passed or were fixed 
 |---|---|---|---|
 | Critical | 1 | 1 | 0 |
 | High | 1 | 1 | 0 |
-| Medium | 2 | 2 | 0 |
+| Medium | 5 | 5 | 0 |
 | Low | 2 | 2 | 0 |
 | Informational | 6 | 5 | 1 |
-| **Total** | **12** | **11** | **1** |
+| **Total** | **15** | **14** | **1** |
 
-One deployment-critical check (D-01) sits outside the twelve and is tracked separately in Section 3.14, because it is a property of the deployment transaction rather than of the source. It is fixed in this revision.
+One deployment-critical check (D-01) sits outside the matrix and is tracked separately in Section 3.14, because it is a property of the deployment transaction rather than of the source. It is fixed in this revision.
 
 Test results at the reviewed commit:
 
 ```
 AltexeraSecureVault — core suite               34 passing
-Audit PoC — independent review findings         5 passing
+Audit PoC — regression findings                 5 passing
 ALT regressions — ALT-01…ALT-06                 6 passing
-45 passing (6s)
+Settlement regressions — R-1…R-3                3 passing
+48 passing (6s)
 ```
 
 ---
@@ -85,7 +89,7 @@ There is no third bot function.
 
 ### C-5 · Constructor guards — **Verified**
 
-The constructor rejects zero addresses and EOAs where a contract is required, and the BNB, USDT, WBNB and router references are hardcoded for chain id 56 in `scripts/deploy.js`. On mainnet the script also refuses a `botManager` that is the deployer or an EOA. Covered by the test `rejects external targets that are not contracts and a deployer as botManager`.
+The constructor rejects zero addresses and EOAs where a contract is required. The BNB, USDT, WBNB, oracle, router and yield-source addresses are immutable constructor arguments, not constants in the contract body; `scripts/deploy.js` pins their BSC mainnet values for chain id 56. A different deploy script could deploy the same bytecode with other addresses, so the deployed contract must be verified on BscScan. On mainnet the script also refuses a `botManager` that is the deployer or an EOA. Covered by the test `rejects external targets that are not contracts and a deployer as botManager`.
 
 Note: on BSC mainnet the deploy script also calls `getOwners()` and `getThreshold()` on `botManager`, requires a Gnosis Safe with at least two signers and no invalid owner, and records the result in `deploy_manifest.json` (ALT-09). The contract itself cannot check the owner set or threshold, so the owner configuration remains a deployment-policy control (R-03).
 
@@ -103,6 +107,9 @@ Note: on BSC mainnet the deploy script also calls `getOwners()` and `getThreshol
 | M-02 | Lockup periods and deposit boundary enforcement | Medium | Passed |
 | L-01 | Extra-yield stranded for stakes without a daily slot | Low | Fixed |
 | L-02 | Rejecting BNB recipient reverts a whole payout batch | Low | Fixed |
+| R-1 | Wash deposits inflated an upline's rank and turnover | Medium | Fixed |
+| R-2 | A partially vested referral left the paid part stuck | Medium | Fixed |
+| R-3 | Penalty was not booked when the liquid buffer was empty | Medium | Fixed |
 | I-01 | First caller fixes the daily rate for every depositor | Info | Fixed |
 | I-02 | `reportExternalProfit` accepts any bot-supplied token | Info | Acknowledged |
 | I-03 | USDT / BNB asset segregation | Info | Passed |
@@ -184,7 +191,7 @@ USDT and BNB principal, buffers, reserves and pending balances are tracked in se
 
 **Where:** `AltexeraSecureVault` constructor, `immutable` declarations.
 
-`USDT`, `WBNB`, `YIELD_SOURCE`, `CHAINLINK_BNB_USD` and `RELAY_ROUTER` are set once at deployment and have no setters. No administrator can redirect the yield source or swap the price feed after deployment.
+`USDT`, `WBNB`, `YIELD_SOURCE`, `CHAINLINK_BNB_USD` and `RELAY_ROUTER` are set once at deployment as immutable constructor arguments and have no setters. No administrator can redirect the yield source or swap the price feed after deployment. They are not constants compiled into the contract body: the same bytecode could be deployed with different addresses by another deploy script, so `scripts/deploy.js` pins the BSC mainnet addresses and the deployment must be checked on BscScan.
 
 **Impact:** the post-deployment redirection vector is closed. The choice made *at* deployment is a separate matter — see D-01.
 
@@ -206,11 +213,11 @@ Rank derives from team structural turnover, not from the user's own deposit, whi
 
 ### 3.14 Deployment and retained notes
 
-These items sit outside the twelve-check matrix because they concern the deployment transaction or were carried over from earlier published findings. They are kept here so that nothing previously disclosed disappears from the record.
+These items sit outside the findings matrix because they concern the deployment transaction or were carried over from earlier published findings. They are kept here so that nothing previously disclosed disappears from the record.
 
 | ID | Note | Status |
 |---|---|---|
-| D-01 | Non-custodiality depends on the constructor arguments and linked libraries | Fixed (hardcoded mainnet addresses, code checks) |
+| D-01 | Non-custodiality depends on the constructor arguments and linked libraries | Fixed at script level (deploy.js pins mainnet addresses; constructor checks) |
 | R-01 | Published documentation did not match the code (formerly I-03) | Fixed in this revision |
 | R-02 | Per-user stake scans (formerly I-04) | Fixed (capped scans with per-user cursors) |
 | R-03 | Residual censorship power of `botManager` (formerly I-05) | Mitigated (deploy script enforces a non-deployer contract `botManager` on chain id 56 and verifies its Gnosis Safe owners/threshold — ALT-09; the vault itself cannot check this) |
@@ -280,6 +287,22 @@ An external Russian-language review (`Altexera_Smart_Contract_Audit_RU.html`) ra
 
 ALT-08 and ALT-10 deliberately carry no separate code change: they describe the same two designs already recorded as I-01 and I-02, and the external report adds no new exploit path. ALT-07 is the only open item; it does not put funds at risk because a failed native transfer cannot block the rest of a batch and does not erase the obligation. In total: 7 fixed (6 with regression tests, ALT-09 at script level), 1 accepted / backlog (ALT-07), 2 acknowledged by design (ALT-08 ↔ I-01, ALT-10 ↔ I-02).
 
+### 3.16 Settlement regressions — R-1…R-3
+
+Three further defects were confirmed in the library settlement paths. They are not part of the external ALT report; R-1 in particular is a new library-level accounting defect adjacent to the rank and solvency concerns in ALT-01 and ALT-02. All three are fixed in this revision and pinned by `test/regressions.test.js` (3 tests). The full suite is 48 passing.
+
+| ID | Defect | Severity | Status | Fix | Test |
+|---|---|---|---|---|---|
+| R-1 | A deposit counted into every upline's `structuralTurnover`, but an early exit never took it back. Repeated deposit/exit cycles could inflate rank and referral rates with no lasting principal. | Medium | **Fixed** | `Ledger.stakeTurnoverUsd` records the USD volume once per stake in `_distribute`; `SlotBook._reverseTurnover` subtracts it from each distinct upline's turnover on the early-exit path only (`emergencyWithdraw`). Normal maturity keeps the volume. | `R-1: an early exit reverses the turnover a wash deposit added to the upline` |
+| R-2 | When a referral draw was partially filled, `_vest` reduced the escrow credit but left the already-drawn part without a payable record; `_markPaid` only settles `CREDIT_PENDING`, so the paid amount stayed stuck. | Medium | **Fixed** | `_vest` splits the credit: the escrow remainder stays `CREDIT_ESCROW`, the drawn part becomes a new `CREDIT_PENDING` entry and is settled in the same payout; the cursor holds on that stake until the remainder is paid. | `R-2: a partially vested referral is split and the remainder is paid later` |
+| R-3 | When the liquid buffer was empty and the yield source was paused, the early-exit penalty was capped at the zero cash release, so no penalty reached the protocol. | Medium | **Fixed** | `SlotBook.settleEarlyExit` books the cash part of the penalty and withholds any unpaid part from the principal debt just recorded by `_release`; the user's claim becomes `base - penalty` and the pool receives the full penalty. | `R-3: with an empty buffer the penalty is taken from the deferred principal` |
+
+**R-1** is a new library defect rather than an ALT item. A wash deposit (deposit, early exit, repeat) raised an upline's rank and therefore the referral percentage paid on other users' deposits, while the principal came back each cycle. The reversal lives in the early-exit path only: a stake that matures normally keeps its volume, which is the intended rank contribution. Partial vesting (R-2) can create two credits for the same referrer on one stake, so the reversal subtracts once per distinct referrer.
+
+**R-2** matters because the draw helper can return less than requested when a yield source is capped or paused. Before the fix the remainder stayed in escrow (correct) but the paid part had no `CREDIT_PENDING` record, so `_markPaid` never advanced it and the paid amount was not reflected as settled. The split creates that record and keeps the cursor on the stake until the escrow remainder is fully paid.
+
+**R-3** closes the interaction between M-01 and the early-exit penalty. `_release` already books the unfunded part of principal as `pendingPrincipalDebt`; the fix reduces that debt by the uncollected penalty and credits the same amount to `protocolRevenuePool`, so the books balance without new debt and without pretending cash was received.
+
 ---
 
 ## 4. Evidence
@@ -288,23 +311,23 @@ The review was carried out manually against the source, then reproduced with the
 
 ### 4.1 Report overview
 
-![Full audit report](audit_final.jpg)
+![Historical summary image from an earlier revision](audit_final.jpg)
 
-The full report image reproduces the architecture page, the twelve-check matrix and the terminal test run. The vault as reviewed has entry points and immutable addresses in `AltexeraSecureVault.sol`, with deposit, accrual, settlement, referral and arbitrage logic delegated to three linked libraries. Every token sink shown here resolves to `SlotBook._send`, which is why the custody claim in Section 2 holds.
+Historical note: `audit_final.jpg` is a summary screenshot from an earlier revision (39 tests, twelve checks) and is kept only as a historical artefact. For the current revision (48 tests, fifteen checks), use `index.html`, `report_print.html` and the generated PDF. The vault as reviewed has entry points and immutable addresses in `AltexeraSecureVault.sol`, with deposit, accrual, settlement, referral and arbitrage logic delegated to three linked libraries. Every token sink shown here resolves to `SlotBook._send`, which is why the custody claim in Section 2 holds.
 
 ### 4.2 Findings matrix
 
-The matrix is twelve checks: 11 Passed or Fixed and 1 Acknowledged, with open severity of 0 Critical, 0 High, 0 Medium, 0 Low and 6 Info (one acknowledged). D-01 is tracked separately in Section 3.14 and is fixed. The five proof-of-concept behaviours (M-01, L-01, L-02, I-01, I-02) run as regression tests. The second-pass ALT review is tracked in Section 3.15; six of its ten items have regression tests.
+The matrix is fifteen checks: 14 Passed or Fixed and 1 Acknowledged, with open severity of 0 Critical, 0 High, 0 Medium, 0 Low and 6 Info (one acknowledged). D-01 is tracked separately in Section 3.14 and is fixed. The five proof-of-concept behaviours (M-01, L-01, L-02, I-01, I-02) run as regression tests. The second-pass ALT review is tracked in Section 3.15; six of its ten items have regression tests. R-1…R-3 are settlement regressions fixed in this revision (Section 3.16) and pinned by `test/regressions.test.js`.
 
 ### 4.3 Terminal execution
 
 ![Terminal Execution](terminal_tests.png)
 
-Full run of `npx hardhat test` at the reviewed commit — 34 core tests, 5 audit proof-of-concept tests and 6 ALT regression tests, 45 passing in 6s.
+Full run of `npx hardhat test` at the reviewed revision: 34 core tests, 5 audit proof-of-concept tests, 6 ALT regression tests and 3 settlement-regression tests — 48 passing (local run on Windows: 7s; the figure shows the terminal capture).
 
 ### 4.4 Proof-of-concept coverage
 
-The Proof of Concept (PoC) tests pin the edge cases reviewed in Section 3 (M-01, L-01, L-02, I-01, I-02). Each PoC is intentionally adversarial: it sets up the exact conditions under which the behaviour appears — an Aave source that refuses to release principal, a day settled after stakes with no slot have opened — and asserts the resulting behaviour. A green PoC means the documented behaviour still holds, not that the risk is absent. The PoCs live in `test/audit-findings.test.js` and use only the audit-only mocks in `contracts/mocks/audit/`, which are never deployed by `scripts/deploy.js`. That file also holds the ALT-05 regression test; ALT-01…ALT-04 and ALT-06 live in `test/AltexeraSecureVault.test.js`.
+The Proof of Concept (PoC) tests pin the edge cases reviewed in Section 3 (M-01, L-01, L-02, I-01, I-02). Each PoC is intentionally adversarial: it sets up the exact conditions under which the behaviour appears — an Aave source that refuses to release principal, a day settled after stakes with no slot have opened — and asserts the resulting behaviour. A green PoC means the documented behaviour still holds, not that the risk is absent. The PoCs live in `test/audit-findings.test.js` and use only the audit-only mocks in `contracts/mocks/audit/`, which are never deployed by `scripts/deploy.js`. That file also holds the ALT-05 regression test; ALT-01…ALT-04 and ALT-06 live in `test/AltexeraSecureVault.test.js`. The R-1…R-3 settlement regressions live in `test/regressions.test.js` and use `contracts/mocks/LimitedYieldSource.sol` to cap or pause withdrawals.
 
 | PoC | Check | Pins |
 |---|---|---|
@@ -322,7 +345,7 @@ This section is factual arithmetic from `initPlans` and `SlotCalendar`. It is no
 
 ### Floor and cap per plan
 
-Slots are business days (Mon–Fri UTC). The floor is the yield the contract tries to pay from the pool, then the reserve, and otherwise records as `unfundedYield`.
+Slots are business days (Mon-Fri UTC). Each plan rate in `initPlans` is a nominal percentage per business day, not per calendar day and not a guarantee. The floor is the yield the contract tries to pay from the pool, then the reserve, and otherwise records as `unfundedYield`.
 
 | Plan | Term | Slots | Profit at floor | Profit at cap | Floor, annualised (simple, business days) |
 |---|---|---|---|---|---|
@@ -350,7 +373,7 @@ On top of the floor, **each deposit adds 11%–55% in referral obligations** (R-
 - **Shortfalls become IOUs.** A missed floor becomes `unfundedYield`, which is paid only if more inflow arrives. `awaitingUsdt` and `awaitingBnb` exclude it, so a dashboard built on those views will not show the debt. `getSolvencyStatus()` reports liquid plus supplied assets against every obligation.
 - **Principal is ring-fenced in code.** The contract does not pay one user's yield out of another user's principal (C-1), so a yield shortfall does not by itself touch principal.
 
-**Conclusion for depositors:** principal return is enforced by code, subject to the deployment being made with the hardcoded external addresses (D-01, fixed). The accrual and settlement mechanics are verified and functional — the contract computes and distributes yield exactly as programmed. Whether the inflows required to fund the floors will actually arrive is an economic question this audit does not answer; the floors in the table are far above the returns that documented market-neutral strategies produce, so they should be treated as a target that holds only while sufficient money keeps arriving.
+**Conclusion for depositors:** principal return is enforced by code, subject to the deployment being made with the intended external addresses (immutable constructor arguments pinned by `scripts/deploy.js` for chain id 56; verify on BscScan — D-01, fixed at script level). The accrual and settlement mechanics are verified and functional — the contract computes and distributes yield exactly as programmed. Whether the inflows required to fund the floors will actually arrive is an economic question this audit does not answer; the floors in the table are far above the returns that documented market-neutral strategies produce, so they should be treated as a target that holds only while sufficient money keeps arriving.
 
 ---
 
@@ -376,6 +399,9 @@ On top of the floor, **each deposit adds 11%–55% in referral obligations** (R-
 - [x] Lock one daily rate per plan per day (ALT-08 / I-01)
 - [x] Verify the `botManager` Safe owner set and threshold, and record them in the deployment manifest (ALT-09)
 - [x] Document that the origin of external bot profit is unverifiable (ALT-10 / I-02)
+- [x] Reverse the turnover a stake added on an early exit, once per distinct upline (R-1)
+- [x] Split a partially vested referral into an escrow remainder and a paid pending credit (R-2)
+- [x] Withhold an uncollected early-exit penalty from the principal debt and credit the pool (R-3)
 
 Any fix requires a new deployment, because the contract is immutable.
 
@@ -385,7 +411,7 @@ Any fix requires a new deployment, because the contract is immutable.
 
 ```bash
 npm install
-npx hardhat test                               # 45 tests: 34 core + 5 audit PoCs + 6 ALT regressions
+npx hardhat test                               # 48 tests: 34 core + 5 audit PoCs + 6 ALT regressions + 3 settlement regressions
 npx hardhat test test/audit-findings.test.js   # 5 PoCs + the ALT-05 regression
 ```
 

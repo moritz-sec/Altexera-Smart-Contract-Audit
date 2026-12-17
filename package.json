@@ -2,7 +2,7 @@
   "name": "altexera-vault",
   "version": "1.0.0",
   "private": true,
-  "description": "Altexera Secure Vault - independent security audit, Hardhat test suite and print-ready report",
+  "description": "Altexera Secure Vault - self-published security review, Hardhat test suite and print-ready report (not a third-party audit)",
   "scripts": {
     "test": "hardhat test",
     "deploy:bsc": "hardhat run scripts/deploy.js --network bsc",
