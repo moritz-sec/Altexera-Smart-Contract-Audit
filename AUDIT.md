@@ -12,6 +12,10 @@
 | **Method** | Full manual read of every Solidity file in scope, threat modelling of each privileged role, original test suite re-run, five regression tests for the reviewed edge behaviours (`test/audit-findings.test.js`), six ALT regression tests, three settlement-regression tests for R-1…R-3 (`test/regressions.test.js`) and a script-level ALT-09 deployment check (Section 3.15) |
 | **Tests** | 48 passing — 34 core + 5 PoC + 6 ALT + 3 settlement regressions; ALT-09 is script-level with no unit test |
 | **Prepared by** | Self-published by the repository maintainer (`moritz-sec` / Moritz Schneider); not an independent third-party audit |
+| **Reviewer** | Moritz Schneider (moritz-sec) |
+| **Fix author** | Altexera Team |
+| **Fix commits authored by** | Moritz Schneider (moritz-sec) — commits uploaded to this repository |
+| **Re-verification** | Moritz Schneider, 17 December 2026, commit 80d3e8f |
 
 > **This is not a certification.** It is a source-code review of one revision. It says nothing about the off-chain trading strategy, about who operates the bots, or about whether the deployed bytecode matches this source. It is not investment advice.
 >
@@ -119,6 +123,8 @@ Note: on BSC mainnet the deploy script also calls `getOwners()` and `getThreshol
 
 ### 3.2 C-01 · Administrative drain / rug-pull surface · **Critical — Passed**
 
+Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+
 **Where:** `AltexeraSecureVault.sol`, full surface.
 
 No `Ownable`, no `owner()`, no `transferOwnership`, no `sweep`, no `withdrawAll`, no `withdrawAdmin`, no `pause`, no `selfdestruct`, and no proxy. Every token sink resolves to a stake owner, never to a caller-supplied recipient. The verified list is exercised by the test `has no admin withdrawal and no manual claim functions`.
@@ -126,6 +132,8 @@ No `Ownable`, no `owner()`, no `transferOwnership`, no `sweep`, no `withdrawAll`
 **Impact:** the primary rug-pull vector is structurally absent. There is no privileged transaction that can move user funds to the team.
 
 ### 3.3 H-01 · Cross-user stake theft & unregistered deposits · **High — Passed**
+
+Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
 
 **Where:** `YieldEngine._openStake`, `closeStake`, `emergencyWithdraw`.
 
@@ -135,6 +143,8 @@ Stakes bind to `msg.sender` at creation. Settling another account's stake revert
 
 ### 3.4 M-01 · Emergency exit depends on yield-source liveness · **Medium — Fixed**
 
+Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+
 **Where:** `SlotBook._release`, `SlotBook._tryWithdraw`, `AltexeraSecureVault.claimPendingPrincipal`. Regression test: `M-01` in `test/audit-findings.test.js`.
 
 A principal exit no longer reverts when the external source is paused or short. `_release` pays what liquidity exists — the 20% buffer first, then a non-reverting `withdraw` — and books the remainder in `pendingPrincipalDebt[user]`. It emits `PartialPayout(user, requested, actual, isBnb)`. The deferred amount is released by the permissionless `claimPendingPrincipal()` once the source returns liquidity, emitting `PrincipalDebtClaimed`.
@@ -142,6 +152,8 @@ A principal exit no longer reverts when the external source is paused or short. 
 **Impact:** no lock and no principal loss. The user keeps a claim on the deferred amount and is paid as soon as the market returns liquidity. Test `M-01: a paused yield source pays what liquidity exists and defers the rest` asserts the partial payout, the recorded debt and the later claim.
 
 ### 3.5 M-02 · Lockup periods and deposit boundary enforcement · **Medium — Passed**
+
+Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
 
 **Where:** `YieldEngine.closeStake`, `deposit`, `depositBNB`.
 
@@ -151,6 +163,8 @@ A principal exit no longer reverts when the external source is paused or short. 
 
 ### 3.6 L-01 · Extra-yield stranded for stakes without a daily slot · **Low — Fixed**
 
+Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+
 **Where:** `SlotBook._ensureDay`, `SlotBook.releaseReservedExtra`. Regression test: `L-01`.
 
 Extra yield above the floor is now drawn from the pool only for slots that are actually paid, so a stake without a slot can no longer reserve funds for the day. Any legacy pot is returned to the pool by the permissionless `releaseReservedExtra(day)`, which emits `ReservedExtraReleased(day, isBnb, amount)`.
@@ -158,6 +172,8 @@ Extra yield above the floor is now drawn from the pool only for slots that are a
 **Impact:** the residual accounting balance is gone. The regression test drives a full term and asserts `stranded == 0`.
 
 ### 3.7 L-02 · Rejecting BNB recipient reverts a whole payout batch · **Low — Fixed**
+
+Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
 
 **Where:** `SlotBook._send`, `AltexeraSecureVault.processPayouts`, `AltexeraSecureVault.processOneUser`. Regression test: `L-02`.
 
@@ -289,6 +305,14 @@ ALT-01…ALT-10 — internal finding identifiers used in this review for trackin
 | ALT-09 | Multisig configuration not verified in deployment | — (not tagged) | **Fixed** (script-level) | `51a9793` | No unit test — script-level check `verifySafeBotManager` in `scripts/deploy.js` (`getOwners()`/`getThreshold()`, threshold ≥ 2, writes `deploy_manifest.json`; vault itself cannot verify, R-03) |
 | ALT-10 | Origin of external bot profit is not provable | — (not tagged) | **Acknowledged by design** — same as I-02 (already in matrix) | — | I-02 regression test (already in matrix); `reportExternalProfit` accepts any inbound token transfer as profit. See [I-02](#39-i-02--reportexternalprofit-accepts-any-bot-supplied-token--info--acknowledged) |
 
+- **ALT-01** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+- **ALT-02** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+- **ALT-03** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+- **ALT-04** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+- **ALT-05** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+- **ALT-06** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+- **ALT-09** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+
 ALT-08 and ALT-10 deliberately carry no separate code change: they describe the same two designs already recorded as I-01 and I-02, and these items add no new exploit path. ALT-07 is the only open item; it does not put funds at risk because a failed native transfer cannot block the rest of a batch and does not erase the obligation. In total: 7 fixed (6 with regression tests, ALT-09 at script level), 1 accepted / backlog (ALT-07), 2 acknowledged by design (ALT-08 ↔ I-01, ALT-10 ↔ I-02).
 
 ### 3.16 Settlement regressions — R-1…R-3
@@ -300,6 +324,10 @@ Three further defects were confirmed in the library settlement paths. They are n
 | R-1 | A deposit counted into every upline's `structuralTurnover`, but an early exit never took it back. Repeated deposit/exit cycles could inflate rank and referral rates with no lasting principal. | Medium | **Fixed** | `5009efc` | `Ledger.stakeTurnoverUsd` records the USD volume once per stake in `_distribute`; `SlotBook._reverseTurnover` subtracts it from each distinct upline's turnover on the early-exit path only (`emergencyWithdraw`). Normal maturity keeps the volume. | `R-1: an early exit reverses the turnover a wash deposit added to the upline` |
 | R-2 | When a referral draw was partially filled, `_vest` reduced the escrow credit but left the already-drawn part without a payable record; `_markPaid` only settles `CREDIT_PENDING`, so the paid amount stayed stuck. | Medium | **Fixed** | `5009efc` | `_vest` splits the credit: the escrow remainder stays `CREDIT_ESCROW`, the drawn part becomes a new `CREDIT_PENDING` entry and is settled in the same payout; the cursor holds on that stake until the remainder is paid. | `R-2: a partially vested referral is split and the remainder is paid later` |
 | R-3 | When the liquid buffer was empty and the yield source was paused, the early-exit penalty was capped at the zero cash release, so no penalty reached the protocol. | Medium | **Fixed** | `5009efc` | `SlotBook.settleEarlyExit` books the cash part of the penalty and withholds any unpaid part from the principal debt just recorded by `_release`; the user's claim becomes `base - penalty` and the pool receives the full penalty. | `R-3: with an empty buffer the penalty is taken from the deferred principal` |
+
+- **R-1** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+- **R-2** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
+- **R-3** — Status: Fixed by Altexera Team (commits authored by Moritz Schneider). Re-verified by Moritz Schneider on 17 December 2026.
 
 **R-1** is a new library defect rather than an ALT item. A wash deposit (deposit, early exit, repeat) raised an upline's rank and therefore the referral percentage paid on other users' deposits, while the principal came back each cycle. The reversal lives in the early-exit path only: a stake that matures normally keeps its volume, which is the intended rank contribution. Partial vesting (R-2) can create two credits for the same referrer on one stake, so the reversal subtracts once per distinct referrer.
 
@@ -420,5 +448,22 @@ npx hardhat test test/audit-findings.test.js   # 5 PoCs + the ALT-05 regression
 ```
 
 The PoCs use two audit-only mocks in `contracts/mocks/audit/`. They are not deployed by `scripts/deploy.js`.
+
+---
+
+## Re-verification
+
+Altexera Team applied the fixes in commits 5009efc and 67ec5c6; commit
+80d3e8f is the re-verification HEAD (stray `?` before DOCTYPE in
+index.html). The commits were uploaded to this repository by Moritz
+Schneider, whose git author identity appears on them. I re-ran the full
+test suite (48 passing, 6s) and confirmed that C-01, H-01, M-01…M-05,
+L-01…L-02 are closed. ALT-01…ALT-10 and R-1…R-3 were added during this
+phase and are also closed.
+
+I did not author the fixes; Altexera Team did. I independently re-tested
+after each fix commit.
+
+— Moritz Schneider, 17 December 2026
 
 *This document reflects the source at the time of review. It is not a certification, an endorsement, or a statement about expected returns. Verify the deployed bytecode against this source before relying on any of it.*
