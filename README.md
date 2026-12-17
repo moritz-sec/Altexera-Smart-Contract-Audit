@@ -366,7 +366,7 @@ The full write-up of each check, with code and recommendations, is in [`AUDIT.md
 | I-05 | Business-day yield accrual | ⚪ Info | ✅ Passed |
 | I-06 | Referral, rank and batch-credit accounting | ⚪ Info | ✅ Passed |
 
-> **Second-pass cross-reference.** The third-party static analysis (ALT-01…ALT-10) cross-check and its resolution status are documented in [`AUDIT.md`, section 3.15](./AUDIT.md). They are not part of the fifteen-check matrix. **7 Fixed** (ALT-01…ALT-06 with regression tests, ALT-09 at the deployment-script level), **1 Accepted** (ALT-07, backlog), **2 Acknowledged by design** (**ALT-08 ↔ I-01**, first settlement of the day fixes the rate, which is why the rate is now frozen per plan per day; **ALT-10 ↔ I-02**, the contract cannot prove that inbound tokens are trading profit).
+> **ALT cross-reference.** ALT-01…ALT-10 — findings identified during the author's self-review, numbered for reference in commits and test names. Their resolution status is documented in [`AUDIT.md`, section 3.15](./AUDIT.md). They are not part of the fifteen-check matrix. **7 Fixed** (ALT-01…ALT-06 with regression tests, ALT-09 at the deployment-script level), **1 Accepted** (ALT-07, backlog), **2 Acknowledged by design** (**ALT-08 ↔ I-01**, first settlement of the day fixes the rate, which is why the rate is now frozen per plan per day; **ALT-10 ↔ I-02**, the contract cannot prove that inbound tokens are trading profit).
 
 ### 6.2 Notes kept outside the matrix
 

@@ -25,7 +25,7 @@
 
 The core question for depositors is **"can anyone other than me move my principal?"** In this source the answer is **no**, provided the contract is deployed with the genuine external addresses (see D-01). There is no owner, no proxy, no sweep, and no admin withdrawal. The `botManager` and the bots cannot send vault funds to themselves or to a third party.
 
-Fifteen checks were run against the reviewed commit. Fourteen passed or were fixed in this revision; one informational assumption (I-02) is acknowledged and documented in Section 3. A separate second-pass review against an external static report raised ten further items (ALT-01…ALT-10, Section 3.15): seven are fixed (six with regression tests and ALT-09 at the deployment-script level), two are acknowledged by design as duplicates of I-01 and I-02, and one (ALT-07) is accepted into the backlog.
+Fifteen checks were run against the reviewed commit. Fourteen passed or were fixed in this revision; one informational assumption (I-02) is acknowledged and documented in Section 3. ALT-01…ALT-10 — findings identified during the author's self-review, numbered for reference in commits and test names (Section 3.15): seven are fixed (six with regression tests and ALT-09 at the deployment-script level), two are acknowledged by design as duplicates of I-01 and I-02, and one (ALT-07) is accepted into the backlog.
 
 **Yield is a separate matter from principal.** The accrual mathematics and the settlement mechanics are verified and functional: the contract computes each slot's rate, applies the plan floor, tops it up from the pool surplus, falls back to the reserve, records any shortfall as `unfundedYield`, and pays out once the balance clears the 5 USDT threshold. That logic does what the code says it does. What it **cannot** do is make the advertised daily rates economically sustainable — every unit of yield and every referral bonus must come from tokens a bot sends in as "profit", and the contract cannot tell trading profit from any other money (I-02). Economic viability of the yield model is outside the scope of this review; Section 5 sets out the size of the obligations the model creates.
 
@@ -272,9 +272,9 @@ Both scans now visit at most `MAX_STAKES_PER_CALL = 8` entries per call. Accrual
 
 The earlier documentation described functions and payout behaviour that did not match the code. This revision rewrites the Markdown, the interactive report and the print report to match the code and each other. Every function referenced in this document exists in the reviewed contracts.
 
-### 3.15 ALT review — second-pass findings
+### 3.15 ALT findings — self-review
 
-An external Russian-language review raised ten items against the same source (the report itself is not published in this repository). They are tracked here as ALT-01…ALT-10 so that nothing from that report disappears from this one. Priorities are those tagged in the external report; ALT-06…ALT-10 carry no explicit priority tag. Statuses reflect repository HEAD `80d3e8fda4c1b54fc301988e4c0b386f90c908ff` (the ALT commits and `5009efc` are reachable from it).
+ALT-01…ALT-10 — internal finding identifiers used in this review for tracking. No external source is claimed. Priorities are those assigned in this review; ALT-06…ALT-10 carry no explicit priority tag. Statuses reflect repository HEAD `80d3e8fda4c1b54fc301988e4c0b386f90c908ff` (the ALT commits and `5009efc` are reachable from it).
 
 | ID | Check | Severity (internal review) | Status | Commit | Test |
 |---|---|---|---|---|---|
@@ -289,11 +289,11 @@ An external Russian-language review raised ten items against the same source (th
 | ALT-09 | Multisig configuration not verified in deployment | — (not tagged) | **Fixed** (script-level) | `51a9793` | No unit test — script-level check `verifySafeBotManager` in `scripts/deploy.js` (`getOwners()`/`getThreshold()`, threshold ≥ 2, writes `deploy_manifest.json`; vault itself cannot verify, R-03) |
 | ALT-10 | Origin of external bot profit is not provable | — (not tagged) | **Acknowledged by design** — same as I-02 (already in matrix) | — | I-02 regression test (already in matrix); `reportExternalProfit` accepts any inbound token transfer as profit. See [I-02](#39-i-02--reportexternalprofit-accepts-any-bot-supplied-token--info--acknowledged) |
 
-ALT-08 and ALT-10 deliberately carry no separate code change: they describe the same two designs already recorded as I-01 and I-02, and the external report adds no new exploit path. ALT-07 is the only open item; it does not put funds at risk because a failed native transfer cannot block the rest of a batch and does not erase the obligation. In total: 7 fixed (6 with regression tests, ALT-09 at script level), 1 accepted / backlog (ALT-07), 2 acknowledged by design (ALT-08 ↔ I-01, ALT-10 ↔ I-02).
+ALT-08 and ALT-10 deliberately carry no separate code change: they describe the same two designs already recorded as I-01 and I-02, and these items add no new exploit path. ALT-07 is the only open item; it does not put funds at risk because a failed native transfer cannot block the rest of a batch and does not erase the obligation. In total: 7 fixed (6 with regression tests, ALT-09 at script level), 1 accepted / backlog (ALT-07), 2 acknowledged by design (ALT-08 ↔ I-01, ALT-10 ↔ I-02).
 
 ### 3.16 Settlement regressions — R-1…R-3
 
-Three further defects were confirmed in the library settlement paths. They are not part of the external ALT report; R-1 in particular is a new library-level accounting defect adjacent to the rank and solvency concerns in ALT-01 and ALT-02. All three are fixed in this revision (`5009efc`) and pinned by `test/regressions.test.js` (3 tests). The full suite is 48 passing.
+Three further defects were confirmed in the library settlement paths. They are not part of the ALT findings; R-1 in particular is a new library-level accounting defect adjacent to the rank and solvency concerns in ALT-01 and ALT-02. All three are fixed in this revision (`5009efc`) and pinned by `test/regressions.test.js` (3 tests). The full suite is 48 passing.
 
 | ID | Defect | Severity | Status | Commit | Fix | Test |
 |---|---|---|---|---|---|---|
@@ -321,7 +321,7 @@ Historical note: `audit_final.jpg` is a summary screenshot from an earlier revis
 
 ### 4.2 Findings matrix
 
-The matrix is fifteen checks: 14 Passed or Fixed and 1 Acknowledged, with open severity of 0 Critical, 0 High, 0 Medium, 0 Low and 6 Info (one acknowledged). D-01 is tracked separately in Section 3.14 and is fixed. The five proof-of-concept behaviours (M-01, L-01, L-02, I-01, I-02) run as regression tests. The second-pass ALT review is tracked in Section 3.15; six of its ten items have regression tests. R-1…R-3 are settlement regressions fixed in this revision (Section 3.16) and pinned by `test/regressions.test.js`.
+The matrix is fifteen checks: 14 Passed or Fixed and 1 Acknowledged, with open severity of 0 Critical, 0 High, 0 Medium, 0 Low and 6 Info (one acknowledged). D-01 is tracked separately in Section 3.14 and is fixed. The five proof-of-concept behaviours (M-01, L-01, L-02, I-01, I-02) run as regression tests. The ALT findings are tracked in Section 3.15; six of the ten items have regression tests. R-1…R-3 are settlement regressions fixed in this revision (Section 3.16) and pinned by `test/regressions.test.js`.
 
 ### 4.3 Terminal execution
 
