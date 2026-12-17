@@ -646,7 +646,7 @@
         <div class="meta-cell"><div class="k">Compiler</div><div class="v">Solidity 0.8.24 · EVM target Paris</div></div>
         <div class="meta-cell"><div class="k">Framework</div><div class="v">Hardhat · Chai (no static-analyzer report bundled)</div></div>
         <div class="meta-cell"><div class="k">Base Commit</div><div class="v mono">df3d5717126e0a0e43e5c5e3fe173baa0cd03a52</div></div>
-        <div class="meta-cell"><div class="k">Report Date</div><div class="v green">16 December 2026</div></div>
+        <div class="meta-cell"><div class="k">Report Date</div><div class="v green">17 December 2026</div></div>
         <div class="meta-cell"><div class="k">Review Period</div><div class="v green">October 2026 – December 2026</div></div>
       </div>
     </div>
@@ -676,7 +676,7 @@
       <p class="lede" style="margin-top:10px">
         <em>This review began in <b>October 2026</b> with an initial architectural review, followed by
         iterative adversarial testing. The final verification suite (48 tests) was completed on
-        <b>16 December 2026</b>. Self-review by the repository maintainer, not a third-party audit.</em>
+        <b>17 December 2026</b>. Self-review by the repository maintainer, not a third-party audit.</em>
       </p>
 
       <div class="stat-grid">
@@ -766,11 +766,11 @@
 <div class="verdict-mark">!</div>
 <div>
 <h3>Self-published review — not an independent third-party audit</h3>
-<p>This report is written and published by Moritz Schneider (moritz-sec), the maintainer of this repository and author of its commits. It is a self-review, not an engagement by an external firm and not a certification. The 48 tests run against local Hardhat mocks, not against a live deployment. Verify any deployed contract and its libraries on BscScan.</p>
+<p>This report is written and published by Moritz Schneider (moritz-sec), the maintainer of this repository and author of its commits. It is a self-review, not an engagement by an external firm and not a certification. The 48 tests run against local Hardhat mocks, not against a deployed contract. Verify any deployed contract and its libraries on BscScan.</p>
 </div>
 </div>
 <div class="grid-2" style="margin-top:12px">
-<div class="card"><h4>Economics are out of scope</h4><p>Daily rates in <code>initPlans</code> are nominal percentages per business day (Mon–Fri UTC). Floors range from 0.75% to 3.10% per business day — about 192%–805% simple annualised over 260 business days. They are targets, not guaranteed returns, and this code review does not establish that the advertised yield can be paid.</p><div class="tagline">Source review only</div></div>
+<div class="card"><h4>Economics are out of scope</h4><p>Daily rates in <code>initPlans</code> are nominal percentages per business day (Mon–Fri UTC). Floors range from 0.75% to 3.10% per business day — about 192%–805% simple annualised (floor profit over the term ÷ term days × 365). They are targets, not guaranteed returns, and this code review does not establish that the advertised yield can be paid.</p><div class="tagline">Source review only</div></div>
 <div class="card"><h4>What actually funds payouts</h4><p>Yield and referral bonuses are paid only from the revenue pool and reserve, funded by bot-reported profit, <code>fundReserve</code> and penalties. Deposits do not enter the pool. The contract cannot distinguish trading profit from any other incoming transfer (I-02, acknowledged).</p><div class="tagline">Inflow origin unverifiable</div></div>
 </div>
 <div class="grid-2" style="margin-top:10px">
@@ -1256,13 +1256,13 @@ claimPendingPrincipal();</div>
       <div class="kicker">06 / Verification Suite · Execution Proof</div>
       <h2 class="title">The output, <em>not a promise.</em></h2>
       <p class="lede">
-        The screenshot below is the actual Hardhat run of the suite described in this report. The project
+        The formatted terminal capture below reproduces the output of the Hardhat run of the suite described in this report. The project
         compiles the Solidity contracts and executes 48 tests - 34 core invariants, 5 audit PoC cases, 6 ALT regressions and 3 settlement regressions.
       </p>
 
 <div style="margin-top:16px">
   <img class="screenshot" src="terminal_tests.png" alt="Hardhat test output — 48 passing" />
-  <div class="figcap">Figure 1 — Hardhat test results: 48 passing (6s) · compile target Paris</div>
+  <div class="figcap">Figure 1 — Formatted terminal capture: Hardhat test results, 48 passing (6s) · compile target Paris</div>
 </div>
 
       <div class="grid-2" style="margin-top:12px">
@@ -1281,7 +1281,7 @@ npx hardhat test</div>
       </div>
 
       <div class="note" style="margin-top:10px">
-        <b>Integrity note.</b> The screenshot above is the actual Hardhat run of the provided suite, summarized
+        <b>Integrity note.</b> The formatted terminal capture above reproduces the output of the provided Hardhat suite, summarized
         in the verification tables that follow. No test was skipped, stubbed or filtered for the report.
       </div>
       <div class="fill"></div>
@@ -1297,7 +1297,7 @@ npx hardhat test</div>
     </header>
     <main class="page-body">
       <div class="kicker">06 / Verification Suite · 1 of 2</div>
-      <h2 class="title">34 core invariants, executed against a <em>live deployment.</em></h2>
+      <h2 class="title">34 core invariants, executed against a <em>fresh local deployment.</em></h2>
 
       <div class="suite-head">
         <span class="sh-t">AltexeraSecureVault — auto-sweep settlement</span>
@@ -1516,18 +1516,19 @@ pending principal debt <span class="g">800.0 USDT</span>
         </div>
         <div class="sig-right">
           <div class="sig-line"></div>
-          <div class="sig-date">Date · 16 December 2026</div>
+          <div class="sig-date">Date · 17 December 2026</div>
         </div>
       </div>
 
       <div class="doc-grid">
         <div class="doc-cell"><div class="k">Document</div><div class="v">Self-published Security Review</div></div>
-        <div class="doc-cell"><div class="k">Version</div><div class="v green">1.1 · 16 December 2026</div></div>
+        <div class="doc-cell"><div class="k">Version</div><div class="v green">1.1 · 17 December 2026</div></div>
         <div class="doc-cell"><div class="k">Base commit</div><div class="v mono" style="font-size:7.6px">df3d571…03a52</div></div>
         <div class="doc-cell"><div class="k">Pages</div><div class="v">15 · A4 portrait</div></div>
       </div>
 
       <div class="fill"></div>
+</main>
 <footer class="page-foot"><span>Self-published review — not an independent audit</span><span class="pg"><b>15</b> / 15</span></footer>
   </section>
 

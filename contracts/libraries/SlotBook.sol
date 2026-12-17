@@ -40,7 +40,6 @@ library SlotBook {
     event PrincipalDebtClaimed(address indexed user, uint256 amount, bool isBnb);
 
     error AccountingInvariant();
-    error InsufficientLiquidity();
     error TransferFailed();
 
     function accrue(Ledger storage L, Env memory e, address user) public { _accrue(L, e, user); }

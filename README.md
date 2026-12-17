@@ -13,7 +13,7 @@
 [![Low](https://img.shields.io/badge/low-0-brightgreen)](#6-findings)
 [![Info](https://img.shields.io/badge/info-6-lightgrey)](#6-findings)
 [![Non-custodial](https://img.shields.io/badge/custody-non--custodial-brightgreen)](#1-summary)
-[![Network](https://img.shields.io/badge/network-BNB%20Smart%20Chain-F0B90B)](#)
+[![Network](https://img.shields.io/badge/network-BNB%20Smart%20Chain-F0B90B)](https://bscscan.com/)
 
 ![Hardhat terminal output: 48 tests passing](terminal_tests.png)
 
@@ -46,7 +46,7 @@
 
 **Altexera Secure Vault is fully non-custodial.** It has no owner, no admin withdrawal, no `sweep`, no proxy, and no way to change the code after deployment. Funds leave the contract only to the stake owner: at maturity, through daily payouts, or on an early exit. Neither `botManager`, nor the bots, nor the deployer can send money to themselves or to a third party.
 
-> *"This review began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (48 tests) was completed on **16 December 2026**."*
+> *"This review began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (48 tests) was completed on **17 December 2026**."*
 
 | Parameter | Value |
 |---|---|
@@ -59,14 +59,14 @@
 | Owner (`owner`) | **None** |
 | Admin withdrawal | **None** |
 | Review Period | October 2026 – December 2026 |
-| Review date | 16 December 2026 |
+| Review date | 17 December 2026 |
 | Base commit | `df3d5717126e0a0e43e5c5e3fe173baa0cd03a52` plus the R-1–R-3 settlement fixes (commit `5009efc`) |
 
 ### What was confirmed, and what is out of scope
 
 > **Confirmed:** the accrual mathematics and the yield-distribution mechanics work as written. The contract computes each slot's yield and distributes it by the rules in the code — the floor from the pool, then from the reserve, the extra from the pool surplus, and a payout once the balance reaches 5 USDT. That is confirmed by the 34-test core suite, by 5 proof-of-concept tests, by 6 ALT regression tests and by 3 settlement-regression tests.
 >
-> **Out of scope:** economic sustainability of the yield model. The audit does not judge whether outside inflows are enough to fund the advertised rates, or whether the trading strategy is profitable. It confirms that the code calculates and pays as programmed. It does not confirm that the advertised rates are achievable in the market.
+> **Out of scope:** economic sustainability of the yield model. This review does not judge whether outside inflows are enough to fund the advertised rates, or whether the trading strategy is profitable. It confirms that the code calculates and pays as programmed. It does not confirm that the advertised rates are achievable in the market.
 
 ### Risk result
 
@@ -87,7 +87,7 @@ Outside the check matrix: ✅ **D-01 — deployment check** (fixed at the deploy
 
 1. ✅ **Nobody except the depositor can take the principal.** There is no owner, no admin withdrawal, no `sweep`, and no upgrade. Bots can only *add* money.
 2. ⚠️ **That holds only if the deployment is honest and Aave is live.** 80% of every deposit is stored in Aave V3 at the address set at deployment. If that address is not the real pool, principal is at risk; if Aave stops withdrawals, an exit pays the liquid buffer and books the rest as `pendingPrincipalDebt`, claimable when liquidity returns. See [D-01](#6-findings) and [M-01](#6-findings).
-3. ℹ️ **Scope note: economic sustainability of the yield is outside this audit.** The code accrues and distributes yield correctly, but payouts come from tokens the bots send in, and the contract cannot check that those tokens are trading profit. See [section 7](#7-economics-what-is-promised-and-what-backs-it).
+3. ℹ️ **Scope note: economic sustainability of the yield is outside this review.** The code accrues and distributes yield correctly, but payouts come from tokens the bots send in, and the contract cannot check that those tokens are trading profit. See [section 7](#7-economics-what-is-promised-and-what-backs-it).
 
 ---
 
@@ -95,22 +95,24 @@ Outside the check matrix: ✅ **D-01 — deployment check** (fixed at the deploy
 
 | File | Lines | SHA-256 |
 |---|---|---|
-| `contracts/AltexeraSecureVault.sol` | 494 | `65f2c234c78833fe7ff0db61b8a484fabfd52aba116169c243bcf86ab1a3af28` |
-| `contracts/libraries/YieldEngine.sol` | 618 | `deb56cbce246bc2ad6db9fc36e49033fa0fb20cb74e241f7a318a27a80d83329` |
-| `contracts/libraries/SlotBook.sol` | 709 | `932a7fa67ad2cd8c314003a83e69642c38bfbe580f037decb94a4c9fe88d8777` |
-| `contracts/libraries/SlotCalendar.sol` | 51 | `fc64c8efc0089b08085cf94571baec58fcb62bf690e02f9af2ddb2989d530911` |
-| `contracts/libraries/VaultTypes.sol` | 126 | `4f28c8d80dfee251e3834a4362dfcbb754b754e6c37d9336e3bd8075346e0336` |
-| `contracts/interfaces/AggregatorV3Interface.sol` | 17 | `f012d8600eee2c671e626c4636297ac8cf7285876325f1268a4f94317aa97393` |
-| `contracts/interfaces/IAaveV3Pool.sol` | 27 | `4f256017b1cd9b63594109697e24e8520ff1193b35044bc334f7f82c96496ab8` |
-| `contracts/interfaces/IRelayRouterV3.sol` | 25 | `0b14bb2ee488af376a61be495b2f3818053da985ed62a528a24c9a25f59f177a` |
-| `contracts/interfaces/IWBNB.sol` | 11 | `f36a1f89edbf9bfb6036429755c76022a6d280b88ed889c4446d5326ed93a144` |
-| `contracts/interfaces/IYieldSource.sol` | 14 | `9cb5d5cac4f0311435f87c13b8263030c36179218706d5c23c7cbc540b6e66c1` |
+| `contracts/AltexeraSecureVault.sol` | 493 | `9e786a09262ea55fd83eff89f2cf1084225c2a0e5174bfcd0e79d6ea61cc32ea` |
+| `contracts/libraries/YieldEngine.sol` | 618 | `f45be0cfda626afa98f05ad1dbdf0673423901828a81b7b119182c1344f16951` |
+| `contracts/libraries/SlotBook.sol` | 708 | `7ac46f9ef3f21261617c001db12df563ffb5aa1b4e69558d0f7edbdfabe1fa00` |
+| `contracts/libraries/SlotCalendar.sol` | 51 | `074da604269189caf7a7c688fd8453dd5cc155ef58782f809f062434c547d397` |
+| `contracts/libraries/VaultTypes.sol` | 126 | `0e1aac106e1621f1e2f4a3ba4d0e4ad46ee47727b18420eaa00472c6df7ef07e` |
+| `contracts/interfaces/AggregatorV3Interface.sol` | 17 | `e95289aef6e83e413dd759b2b2923aebb029653456c11751e3ce53cf38078389` |
+| `contracts/interfaces/IAaveV3Pool.sol` | 27 | `ae8c57b416ab52265e0feec95809c3baf3da3579461ab400d1d44d6bf1131d14` |
+| `contracts/interfaces/IRelayRouterV3.sol` | 25 | `1606b459e59c12e8a02b0796d4c258ced427814ff966b4880d4e133f7ad23b22` |
+| `contracts/interfaces/IWBNB.sol` | 11 | `de3d294eea287025d4d68fe4cd4d5b1ab3ca382e23d85b8b219d9276d1f8d3fe` |
+| `contracts/interfaces/IYieldSource.sol` | 14 | `b0626a4418ec96f536529d99b58282a843862721bb643f2bd5ad54b3c5697a3c` |
 
-The hashes let you confirm you are reading the same code that was reviewed: `sha256sum contracts/**/*.sol`. Line endings are part of the digest: the values above were taken on Windows (CRLF). On a checkout with LF endings the same content hashes differently — hash the committed blobs instead: `git cat-file blob HEAD:<file> | sha256sum`.
+The hashes let you confirm you are reading the same code that was reviewed: `sha256sum contracts/AltexeraSecureVault.sol contracts/libraries/*.sol contracts/interfaces/*.sol` on Linux or macOS (LF checkout). All values above are SHA-256 of the LF-normalized source — the exact bytes stored in git blobs — and the line counts are the LF line counts. On Windows, where the working tree may be checked out with CRLF, hash the committed blobs instead: `git cat-file blob HEAD:<file> | sha256sum` (Git Bash) or `git show HEAD:<file> | sha256sum` (Git Bash / WSL).
 
 **Out of scope:** the trading strategy and the bots; the Aave V3, RelayRouterV3, Chainlink, WBNB, and USDT contracts themselves; key management; whether deployed bytecode matches this source (checked separately — see [section 9](#9-check-a-deployed-contract-yourself)).
 
-**Separately out of scope:** economic viability of the yield model. The accrual and settlement mathematics were reviewed. Whether the model can attract enough external income is not part of this audit.
+**Separately out of scope:** economic viability of the yield model. The accrual and settlement mathematics were reviewed. Whether the model can attract enough external income is not part of this review.
+
+**Contract size risk:** the compiled `YieldEngine` library is 24,153 bytes of deployed bytecode against the EIP-170 limit of 24,576 bytes — 423 bytes (~1.7%) of headroom. Adding logic to `YieldEngine` risks exceeding the limit and requiring a refactor; check the compiled size before changing it.
 
 ---
 
@@ -388,7 +390,7 @@ These items are not part of the fifteen checks. Some belong to the deployment tr
 
 The figures are computed from the plan parameters in the code (`initPlans`) and from the business-day calendar. Each daily rate is a nominal percentage **per business day (Mon–Fri UTC)**, not per calendar day and not a guarantee. This is arithmetic from the code, not an assessment of the trading strategy.
 
-| Plan | Asset | Term | Amount | Daily rate (per business day) | Profit over the term (min - max) | Min, annualised (simple, business days) |
+| Plan | Asset | Term | Amount | Daily rate (per business day) | Profit over the term (min - max) | Min, annualised (simple, floor profit × 365 / term days) |
 |---|---|---|---|---|---|---|
 | 1 Basic | USDT | 40 d | 100 – 2,999 | 0.75–0.90% | 21–27% | ~192% |
 | 2 Standard | USDT | 55 d | 3,000 – 19,999 | 0.95–1.20% | 37–48% | ~246% |
@@ -403,7 +405,7 @@ The figures are computed from the plan parameters in the code (`initPlans`) and 
 
 \* For plans 6–8 the daily figure includes a principal slice. Profit is stated without principal.
 
-**Annualised column formula:** `floor daily rate × 260 business days`, simple (no compounding), expressed as a percentage of principal. It is an indicative number for comparison only — not a promise.
+**Annualised column formula:** `floor profit over the term ÷ term in calendar days × 365`, simple (no compounding), expressed as a percentage of principal. The floor profit is computed from the plan's actual business-day slots and rounded to the nearest whole percent; for example, Plan 1 yields `21% ÷ 40 × 365 ≈ 192%`, Plan 5 yields `115.5% ÷ 100 × 365 ≈ 422%`, and Long plans yield `793.6% ÷ 360 × 365 ≈ 805%`. It is an indicative number for comparison only — not a promise.
 
 **Referral load** on each deposit, by upline rank:
 
@@ -421,7 +423,7 @@ The figures are computed from the plan parameters in the code (`initPlans`) and 
 - A principal exit that the yield source cannot fully fund pays what liquidity exists and books the rest as `pendingPrincipalDebt`, claimable later.
 - One depositor's principal is not used to pay another depositor's yield.
 
-**Audit boundary:** return of principal is enforced by the code, subject to the deployment being made with the intended external addresses (immutable constructor arguments pinned by `scripts/deploy.js` for chain id 56; verify on BscScan — D-01, fixed at script level). Accrual and distribution mechanics were reviewed and work as written. Economic sustainability — whether external inflows can cover the advertised rates — is outside this review and has to be judged separately. Treat the advertised rates as a target, not a guarantee.
+**Review boundary:** return of principal is enforced by the code, subject to the deployment being made with the intended external addresses (immutable constructor arguments pinned by `scripts/deploy.js` for chain id 56; verify on BscScan — D-01, fixed at script level). Accrual and distribution mechanics were reviewed and work as written. Economic sustainability — whether external inflows can cover the advertised rates — is outside this review and has to be judged separately. Treat the advertised rates as a target, not a guarantee.
 
 ---
 
@@ -538,7 +540,7 @@ npm run deploy:bsc       # mainnet
 In production, `botManager` is recommended to be a multisig (e.g., Gnosis Safe 3-of-5). On BSC mainnet the deploy script
 requires `BOT_MANAGER` to be a contract address that is not the deployer, calls `getOwners()`/`getThreshold()` on it,
 requires a Gnosis Safe with at least two signers, and writes the owners and threshold to `deploy_manifest.json`;
-it refuses to deploy otherwise. External mainnet addresses (USDT, WBNB, Chainlink, RelayRouterV3, Aave V3 Pool) are pinned in
+it refuses to deploy otherwise. `BOTS` must also be set on BSC mainnet — the deployer key is not used as a fallback bot. External mainnet addresses (USDT, WBNB, Chainlink, RelayRouterV3, Aave V3 Pool) are pinned in
 `scripts/deploy.js` for chain id 56 and cannot be overridden there. The contract receives them as immutable constructor
 arguments, so a different deploy script could deploy the same bytecode with other addresses — verify the deployment on BscScan.
 

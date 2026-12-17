@@ -390,7 +390,7 @@
     <div class="hero-top">
       <div class="report-id" style="text-align:left">
         Security Review &nbsp;<b>Altexera · BSC</b><br />
-        Version &nbsp;<b>1.1 · 16 December 2026</b>
+        Version &nbsp;<b>1.1 · 17 December 2026</b>
       </div>
       <div class="report-id">
         Report ID &nbsp;<b>MS-ALT-2026-01</b><br />
@@ -422,7 +422,7 @@
       </div>
 
       <div style="margin-top:16px;padding:12px 14px;border:1px solid rgba(255,200,87,.28);background:rgba(255,200,87,.055);border-radius:10px;font-size:11.5px;line-height:1.65;color:#d9e2df">
-        <b style="color:#ffd077">Disclosure — not an independent audit.</b> This review is written and published by the maintainer of this repository (moritz-sec / Moritz Schneider), the same account that owns the repository and authored its commits. It is a self-review, not a third-party firm report or certification. The 48 tests run on local Hardhat mocks, not against a live deployed contract.
+        <b style="color:#ffd077">Disclosure — not an independent audit.</b> This review is written and published by the maintainer of this repository (moritz-sec / Moritz Schneider), the same account that owns the repository and authored its commits. It is a self-review, not a third-party firm report or certification. The 48 tests run on local Hardhat mocks, not against a deployed contract.
       </div>
 
       <div class="hero-stats">
@@ -442,7 +442,7 @@
         <div class="meta-cell"><div class="k">Compiler</div><div class="v">Solidity 0.8.24 · EVM target Paris</div></div>
         <div class="meta-cell"><div class="k">Framework</div><div class="v">Hardhat · Chai (no static-analyzer report bundled)</div></div>
         <div class="meta-cell"><div class="k">Base Commit</div><div class="v mono">df3d5717126e0a0e43e5c5e3fe173baa0cd03a52</div></div>
-        <div class="meta-cell"><div class="k">Report Date</div><div class="v green">16 December 2026</div></div>
+        <div class="meta-cell"><div class="k">Report Date</div><div class="v green">17 December 2026</div></div>
         <div class="meta-cell"><div class="k">Review Period</div><div class="v green">October 2026 – December 2026</div></div>
         <div class="meta-cell"><div class="k">Status</div><div class="v green">Passed — no critical / high</div></div>
       </div>
@@ -470,7 +470,7 @@
     <p class="lede reveal" style="margin-top:14px;color:var(--muted)">
       <em>This review began in <b>October 2026</b> with an initial architectural review, followed by
       iterative adversarial testing. The final verification suite (48 tests) was completed on
-      <b>16 December 2026</b>. It is a self-review published by the repository maintainer, not a third-party audit.</em>
+      <b>17 December 2026</b>. It is a self-review published by the repository maintainer, not a third-party audit.</em>
     </p>
 
     <div class="verdict reveal" style="margin-top:26px">
@@ -508,7 +508,7 @@
     <div class="card reveal" style="margin-top:18px;border-color:rgba(255,200,87,.28);background:rgba(255,200,87,.04)">
       <h4 style="color:#ffd077">Risk disclosures — read before relying on this review</h4>
       <ul style="margin:9px 0 0 18px;padding:0;color:var(--muted);font-size:12.5px;line-height:1.8">
-        <li><b style="color:#dce7e3">Economics are out of scope.</b> This is a source-code review on local mocks, not a live deployment and not evidence that the advertised yield can be paid. Daily rates in <code>initPlans</code> are nominal percentages per business day (Mon–Fri UTC): floors range from 0.75% to 3.10% per business day, about 192%–805% simple annualised over 260 business days. Treat them as targets, not guarantees.</li>
+        <li><b style="color:#dce7e3">Economics are out of scope.</b> This is a source-code review on local mocks, not a deployed contract and not evidence that the advertised yield can be paid. Daily rates in <code>initPlans</code> are nominal percentages per business day (Mon–Fri UTC): floors range from 0.75% to 3.10% per business day, about 192%–805% simple annualised (floor profit over the term ÷ term days × 365). Treat them as targets, not guarantees.</li>
         <li><b style="color:#dce7e3">What funds payouts.</b> Yield and referral bonuses are paid only from the revenue pool and reserve, funded by bot-reported profit, <code>fundReserve</code> and penalties. Deposits do not enter the pool. The contract cannot verify that incoming tokens are trading profit rather than any other transfer (I-02, acknowledged).</li>
         <li><b style="color:#dce7e3">Referral load and early exit.</b> Referral credits on a deposit can total 11%–55% across up to 30 uplines. Early exit costs max(2% of principal, referral bonuses already paid on that deposit) and forfeits unpaid yield.</li>
         <li><b style="color:#dce7e3"><code>unfundedYield</code> is not in <code>awaiting*</code>.</b> If the pool and reserve cannot cover the floor, the shortfall is booked as <code>unfundedYield</code> and paid only if more money arrives. <code>awaitingUsdt()</code> and <code>awaitingBnb()</code> exclude it; it is included in <code>getSolvencyStatus()</code> liabilities and visible via <code>unfundedYieldUsdt/Bnb</code> and <code>totalUnfundedYield*</code>.</li>
@@ -794,13 +794,13 @@ pending principal debt <span class="g">800.0 USDT</span>
       </div>
     </div>
     <p class="lede reveal">
-      The screenshot below is the actual Hardhat run of the suite described in this report. The project
+      The formatted terminal capture below reproduces the output of the Hardhat run of the suite described in this report. The project
       compiles the Solidity contracts and executes 48 tests — 34 core invariants, 5 audit PoC cases, 6 ALT regressions and 3 settlement regressions.
     </p>
 
     <div class="reveal" style="margin-top:26px">
       <img class="screenshot" src="terminal_tests.png" alt="Hardhat test output — 48 passing" />
-      <div class="figcap">Figure 1 — Hardhat test results: 48 passing (6s) · compile target Paris</div>
+      <div class="figcap">Figure 1 — Formatted terminal capture: Hardhat test results, 48 passing (6s) · compile target Paris</div>
     </div>
 
     <div class="grid-2 reveal" style="margin-top:20px">
@@ -888,7 +888,7 @@ npx hardhat test</div>
       </div>
     </div>
     <div class="footer-meta">
-      Report MS-ALT-2026-01 · Version 1.1 · 16 December 2026<br />
+      Report MS-ALT-2026-01 · Version 1.1 · 17 December 2026<br />
       Self-published review — not an independent audit
     </div>
   </div>

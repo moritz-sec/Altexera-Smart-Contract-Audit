@@ -176,14 +176,18 @@ async function main() {
       throw new Error("BOT_MANAGER must be set to a multisig address on BSC mainnet.");
     }
     if (botManager.toLowerCase() === deployer.address.toLowerCase()) {
-      throw new Error("BOT_MANAGER must not be the deployer address. Use a Gnosis Safe (3-of-5).");
+      throw new Error("BOT_MANAGER must not be the deployer address. Use a Gnosis Safe with at least 2 signers (3-of-5 recommended).");
     }
     await requireContract("BOT_MANAGER (multisig)", botManager);
     safeInfo = await verifySafeBotManager(botManager);
 
-    bots = process.env.BOTS
-      ? process.env.BOTS.split(",").map((s) => s.trim()).filter(Boolean)
-      : [deployer.address];
+    bots = (process.env.BOTS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (bots.length === 0) {
+      throw new Error("BOTS must be set to at least one bot address on BSC mainnet; the deployer is not used as a fallback.");
+    }
 
     console.log("USDT:                 ", usdt);
     console.log("WBNB:                 ", wbnb);

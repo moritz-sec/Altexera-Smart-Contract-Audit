@@ -9,3 +9,4 @@ coverage/
 rate_hex.txt
 AltexeraSecureVault/
 hh.local.config.js
+deploy_manifest.json

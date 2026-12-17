@@ -96,7 +96,6 @@ contract AltexeraSecureVault is ReentrancyGuard {
     error RestrictedJurisdiction();
     error ArbitrageLoss();
     error InsufficientOutput();
-    error InsufficientLiquidity();
     error StalePrice();
     error InvalidPrice();
     error BotSelfReferral();

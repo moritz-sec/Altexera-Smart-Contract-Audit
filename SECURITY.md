@@ -4,9 +4,9 @@ This is the short version. The full review, with code references and proof-of-co
 
 ## Scope of Review
 
-This audit covers the Solidity source of `AltexeraSecureVault.sol` and its linked libraries at a single commit: custody paths, privileged roles, oracle handling, accounting integrity, settlement logic, and the arithmetic of the plan parameters.
+This review covers the Solidity source of `AltexeraSecureVault.sol` and its linked libraries at a single commit: custody paths, privileged roles, oracle handling, accounting integrity, settlement logic, and the arithmetic of the plan parameters.
 
-The mathematical yield accrual and settlement logic has been verified; however, the economic viability of the yield model itself is outside the scope of this security audit. The review confirms that the contract calculates and distributes yield as programmed — it does not assess whether the inflows required to fund the advertised rates will materialise.
+The mathematical yield accrual and settlement logic has been verified; however, the economic viability of the yield model itself is outside the scope of this self-published review. The review confirms that the contract calculates and distributes yield as programmed — it does not assess whether the inflows required to fund the advertised rates will materialise.
 
 ## What the code guarantees
 

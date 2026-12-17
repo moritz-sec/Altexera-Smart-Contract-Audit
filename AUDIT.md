@@ -6,7 +6,7 @@
 | **Compiler** | Solidity 0.8.24, optimizer 200 runs, `viaIR` |
 | **Network** | BNB Smart Chain (chain id 56) |
 | **Review period** | October 2026 – December 2026 |
-| **Review date** | 16 December 2026 |
+| **Review date** | 17 December 2026 |
 | **Base commit** | `df3d5717126e0a0e43e5c5e3fe173baa0cd03a52` plus the R-1–R-3 settlement fixes (commit `5009efc`) |
 | **Report ID** | MS-ALT-2026-01 |
 | **Method** | Full manual read of every Solidity file in scope, threat modelling of each privileged role, original test suite re-run, five regression tests for the reviewed edge behaviours (`test/audit-findings.test.js`), six ALT regression tests, three settlement-regression tests for R-1…R-3 (`test/regressions.test.js`) and a script-level ALT-09 deployment check (Section 3.15) |
@@ -21,7 +21,7 @@
 
 ## 1. Summary
 
-> *"This review began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (48 tests) was completed on **16 December 2026**."*
+> *"This review began in **October 2026** with an initial architectural review, followed by iterative adversarial testing. The final verification suite (48 tests) was completed on **17 December 2026**."*
 
 The core question for depositors is **"can anyone other than me move my principal?"** In this source the answer is **no**, provided the contract is deployed with the genuine external addresses (see D-01). There is no owner, no proxy, no sweep, and no admin withdrawal. The `botManager` and the bots cannot send vault funds to themselves or to a third party.
 
@@ -235,6 +235,10 @@ This revision hardcodes the BSC mainnet addresses in `scripts/deploy.js`, reject
 
 **Remaining action:** after deployment, verify the vault **and all three libraries** on BscScan, and publish the constructor arguments. Depositors should compare `YIELD_SOURCE()` with the Aave V3 BNB Pool address published at <https://aave.com/docs/resources/addresses>, and `USDT()` with `0x55d398326f99059fF775485246999027B3197955`.
 
+#### Contract size risk — informational
+
+The compiled `YieldEngine` library is 24,153 bytes of deployed bytecode against the EIP-170 limit of 24,576 bytes — 423 bytes (~1.7%) of headroom. Any added logic in `YieldEngine` risks exceeding the limit and requiring a refactor; check the compiled size before changing it. This is a deployment-size risk, not a fund-custody defect, and no code was changed for it.
+
 #### L-03 · Aave interest accounting — **Fixed**
 
 **Where:** `AltexeraSecureVault.harvest`, `YieldEngine.harvest`.
@@ -270,14 +274,14 @@ The earlier documentation described functions and payout behaviour that did not 
 
 ### 3.15 ALT review — second-pass findings
 
-An external Russian-language review raised ten items against the same source (the report itself is not published in this repository). They are tracked here as ALT-01…ALT-10 so that nothing from that report disappears from this one. Priorities are those tagged in the external report; ALT-06…ALT-10 carry no explicit priority tag. Statuses reflect the reviewed commit (`01933f7`).
+An external Russian-language review raised ten items against the same source (the report itself is not published in this repository). They are tracked here as ALT-01…ALT-10 so that nothing from that report disappears from this one. Priorities are those tagged in the external report; ALT-06…ALT-10 carry no explicit priority tag. Statuses reflect repository HEAD `80d3e8fda4c1b54fc301988e4c0b386f90c908ff` (the ALT commits and `5009efc` are reachable from it).
 
-| ID | Check | Severity (from HTML) | Status | Commit | Test |
+| ID | Check | Severity (internal review) | Status | Commit | Test |
 |---|---|---|---|---|---|
 | ALT-01 | Coverage gate doesn't include new deposit load | High (P0) | **Fixed** | `1546476` | `rejects the first deposit when coverage is below three business days`; `rejects a deposit that leaves less than three business days of coverage` (`YieldEngine.deposit`, `_requireCoverage`) |
 | ALT-02 | `unfundedYield` not in solvency liabilities | High (P0) | **Fixed** | `e838390` | `solvency includes accumulated unfundedYield` (`AltexeraSecureVault.getSolvencyStatus`) |
 | ALT-03 | Solvency not reconciled with actual Aave balance | High (P0) | **Fixed** | `01933f7` | `ALT-03: getActualSolvency compares actual Aave balance with booked` (`getActualSolvency()`) |
-| ALT-04 | Unbounded scan in `_closeMatured` | High for reliability (P1) | **Fixed** | `7eb6d3f` | `ALT-04: _closeMatured scans bounded records per call with cursor` (`lastMaturedScan[user]` cursor) |
+| ALT-04 | Unbounded scan in `_closeMatured` | High for reliability (P1) | **Fixed** | `7eb6d3f` | `ALT-04: _closeMatured scans bounded records per call with cursor` (`lastClosedIndex[user]` cursor) |
 | ALT-05 | Partial Aave reserve withdrawal reverts | High (P0, liquidity) | **Fixed** | `4090521` | `ALT-05: partial Aave reserve withdrawal defers the shortfall instead of reverting` (`SlotBook._pullReserve` / `_draw`) |
 | ALT-06 | `coverageDays` treats Aave reserve as immediately available | — (not tagged) | **Fixed** | `01933f7` | `ALT-06: liquidCoverageDays excludes the Aave reserve` (new `liquidCoverageDays(token)`; deposit gate stays on accounting `coverageDays()`) |
 | ALT-07 | No WBNB alternative for a rejecting BNB recipient | — (not tagged) | **Accepted / Backlog** | — | No test. Recipient contract must implement `receive()`; L-02 isolates the batch; WBNB alternative not implemented |
@@ -323,7 +327,7 @@ The matrix is fifteen checks: 14 Passed or Fixed and 1 Acknowledged, with open s
 
 ![Terminal Execution](terminal_tests.png)
 
-Full run of `npx hardhat test` at the reviewed revision: 34 core tests, 5 audit proof-of-concept tests, 6 ALT regression tests and 3 settlement-regression tests — 48 passing (local run on Windows: 7s; the figure shows the terminal capture).
+Full run of `npx hardhat test` at the reviewed revision: 34 core tests, 5 audit proof-of-concept tests, 6 ALT regression tests and 3 settlement-regression tests — 48 passing (6s; the figure shows the terminal capture).
 
 ### 4.4 Proof-of-concept coverage
 
@@ -341,13 +345,13 @@ The Proof of Concept (PoC) tests pin the edge cases reviewed in Section 3 (M-01,
 
 ## 5. Economic model — what the code commits to
 
-This section is factual arithmetic from `initPlans` and `SlotCalendar`. It is not a judgement of the trading strategy, and it is not an assessment of economic viability: that question is outside the scope of this security audit.
+This section is factual arithmetic from `initPlans` and `SlotCalendar`. It is not a judgement of the trading strategy, and it is not an assessment of economic viability: that question is outside the scope of this self-published review.
 
 ### Floor and cap per plan
 
 Slots are business days (Mon-Fri UTC). Each plan rate in `initPlans` is a nominal percentage per business day, not per calendar day and not a guarantee. The floor is the yield the contract tries to pay from the pool, then the reserve, and otherwise records as `unfundedYield`.
 
-| Plan | Term | Slots | Profit at floor | Profit at cap | Floor, annualised (simple, business days) |
+| Plan | Term | Slots | Profit at floor | Profit at cap | Floor, annualised (simple, floor profit × 365 / term days) |
 |---|---|---|---|---|---|
 | 1 Basic (USDT) | 40 d | 28–30 | 21% | 27% | ~192% |
 | 2 Standard | 55 d | 39–40 | 37% | 48% | ~246% |
@@ -362,7 +366,7 @@ Slots are business days (Mon-Fri UTC). Each plan rate in `initPlans` is a nomina
 
 \* Plans 6–8 return principal inside the daily payment. The figures shown are net of principal.
 
-**Annualised column formula:** `floor daily rate × 260 business days`, simple (no compounding), expressed as a percentage of principal. For Long plans this yields `3.10% × 260 = 806%`, shown as ~805%; the column is a simple-business-day annualisation, not a calendar-year compounded figure.
+**Annualised column formula:** `floor profit over the full term ÷ term in calendar days × 365`, simple (no compounding), expressed as a percentage of principal. It uses the unrounded floor profit over the plan's business-day slots and rounds to the nearest whole percent: Plan 1 yields `21% ÷ 40 × 365 ≈ 192%`, Plan 5 yields `115.5% ÷ 100 × 365 ≈ 422%`, and Long plans yield `793.6% ÷ 360 × 365 ≈ 805%`. This is not a calendar-year compounded figure.
 
 On top of the floor, **each deposit adds 11%–55% in referral obligations** (R-04), funded from the same pool.
 
@@ -373,7 +377,7 @@ On top of the floor, **each deposit adds 11%–55% in referral obligations** (R-
 - **Shortfalls become IOUs.** A missed floor becomes `unfundedYield`, which is paid only if more inflow arrives. `awaitingUsdt` and `awaitingBnb` exclude it, so a dashboard built on those views will not show the debt. `getSolvencyStatus()` reports liquid plus supplied assets against every obligation.
 - **Principal is ring-fenced in code.** The contract does not pay one user's yield out of another user's principal (C-1), so a yield shortfall does not by itself touch principal.
 
-**Conclusion for depositors:** principal return is enforced by code, subject to the deployment being made with the intended external addresses (immutable constructor arguments pinned by `scripts/deploy.js` for chain id 56; verify on BscScan — D-01, fixed at script level). The accrual and settlement mechanics are verified and functional — the contract computes and distributes yield exactly as programmed. Whether the inflows required to fund the floors will actually arrive is an economic question this audit does not answer; the floors in the table are far above the returns that documented market-neutral strategies produce, so they should be treated as a target that holds only while sufficient money keeps arriving.
+**Conclusion for depositors:** principal return is enforced by code, subject to the deployment being made with the intended external addresses (immutable constructor arguments pinned by `scripts/deploy.js` for chain id 56; verify on BscScan — D-01, fixed at script level). The accrual and settlement mechanics are verified and functional — the contract computes and distributes yield exactly as programmed. Whether the inflows required to fund the floors will actually arrive is an economic question this review does not answer; the floors in the table are far above the returns that documented market-neutral strategies produce, so they should be treated as a target that holds only while sufficient money keeps arriving.
 
 ---
 
